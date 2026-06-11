@@ -1,0 +1,44 @@
+export const fmtCurrency = (n, currency = 'CAD') =>
+  new Intl.NumberFormat('en-CA', { style: 'currency', currency, maximumFractionDigits: 2 }).format(n ?? 0);
+
+export const fmtNumber = (n) =>
+  new Intl.NumberFormat('en-CA').format(n ?? 0);
+
+export const fmtDate = (d) => {
+  if (!d) return '—';
+  return new Date(d + 'T00:00:00').toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
+export const fmtDateShort = (d) => {
+  if (!d) return '—';
+  return new Date(d + 'T00:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+};
+
+export const STATUS_COLORS = {
+  // Sales orders
+  draft:     { bg: 'bg-zinc-800',   text: 'text-zinc-400',   dot: 'bg-zinc-500'   },
+  confirmed: { bg: 'bg-blue-950',   text: 'text-blue-400',   dot: 'bg-blue-500'   },
+  shipped:   { bg: 'bg-violet-950', text: 'text-violet-400', dot: 'bg-violet-500' },
+  invoiced:  { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  // POs
+  sent:      { bg: 'bg-amber-950',  text: 'text-amber-400',  dot: 'bg-amber-500'  },
+  received:  { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  // Invoices
+  paid:      { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  unpaid:    { bg: 'bg-amber-950',  text: 'text-amber-400',  dot: 'bg-amber-500'  },
+  overdue:   { bg: 'bg-red-950',    text: 'text-red-400',    dot: 'bg-red-500'    },
+  // Customers/Suppliers
+  active:    { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  inactive:  { bg: 'bg-zinc-800',   text: 'text-zinc-400',   dot: 'bg-zinc-500'   },
+  // Stock
+  ok:        { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  low:       { bg: 'bg-red-950',    text: 'text-red-400',    dot: 'bg-red-500'    },
+  // TX
+  income:    { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  expense:   { bg: 'bg-red-950',    text: 'text-red-400',    dot: 'bg-red-500'    },
+};
+
+export const SO_FLOW   = { draft:'confirmed', confirmed:'shipped', shipped:'invoiced' };
+export const SO_ACTION = { draft:'Confirm Order', confirmed:'Mark Shipped', shipped:'Generate Invoice' };
+export const PO_FLOW   = { draft:'sent', sent:'received' };
+export const PO_ACTION = { draft:'Send to Supplier', sent:'Mark Received' };
