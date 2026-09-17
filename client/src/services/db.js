@@ -431,13 +431,15 @@ export const transactionsService = {
 // ── analytics ─────────────────────────────────────────────────────────────────
 export const analyticsService = {
   dashboard() {
+    // Flag overdue invoices BEFORE reading them, otherwise the counts below
+    // are computed from the stale (pre-update) invoice list.
+    invoicesService.checkOverdue();
+
     const orders  = load(STORE.salesOrders);
     const invList = load(STORE.invoices);
     const prods   = load(STORE.products);
     const txList  = load(STORE.transactions);
     const custs   = load(STORE.customers);
-
-    invoicesService.checkOverdue();
 
     const totalRevenue = txList.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
     const totalExpenses = txList.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);

@@ -35,9 +35,9 @@ All data is persisted to `localStorage` — no backend required. The architectur
 
 | Layer | Technology |
 |---|---|
-| Framework | React 18 + Vite |
+| Framework | React 19 + Vite 8 |
 | Styling | Tailwind CSS v3 |
-| Routing | React Router v6 |
+| Routing | React Router v7 |
 | Charts | Recharts |
 | Icons | Lucide React |
 | Data | localStorage (simulated relational DB) |
@@ -91,7 +91,7 @@ PurchaseOrders ──> Transactions
 
 - **Sales Order → Invoice:** Advancing a SO to `invoiced` automatically creates an Invoice record and a GL income transaction
 - **PO → Inventory:** Marking a PO as `received` automatically increases stock for each line item and records a GL expense
-- **Overdue Detection:** `invoicesService.checkOverdue()` runs on Finance page load and auto-flags unpaid invoices past due date
+- **Overdue Detection:** `invoicesService.checkOverdue()` runs on Dashboard and Finance page load and auto-flags unpaid invoices past due date
 - **Low Stock Alerts:** Any product at or below `minStock` triggers dashboard alerts and inventory badges
 
 ---
@@ -99,7 +99,7 @@ PurchaseOrders ──> Transactions
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 20.19+ or 22.13+ (required by Vite 8 and ESLint 10)
 - npm
 
 ### Local Development

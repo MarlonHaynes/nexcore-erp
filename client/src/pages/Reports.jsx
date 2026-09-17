@@ -1,15 +1,14 @@
-import { useState, useEffect } from 'react';
-import { analyticsService, productsService, transactionsService } from '../services/db';
+import { useState } from 'react';
+import { analyticsService, transactionsService } from '../services/db';
 import { fmtCurrency, fmtNumber } from '../utils/format';
 import {
   PageHeader, Card, CardHeader, StatCard
 } from '../components/ui/index.jsx';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend,
-  LineChart, Line
+  Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend
 } from 'recharts';
-import { BarChart3, TrendingUp, Package, DollarSign } from 'lucide-react';
+import { BarChart3, TrendingUp, Package } from 'lucide-react';
 
 const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4'];
 
@@ -28,17 +27,10 @@ const CT = ({ active, payload, label }) => {
 };
 
 export default function Reports() {
-  const [dash, setDash] = useState(null);
-  const [inv, setInv] = useState(null);
-  const [txData, setTxData] = useState([]);
-
-  useEffect(() => {
-    setDash(analyticsService.dashboard());
-    setInv(analyticsService.inventory());
-    setTxData(transactionsService.all());
-  }, []);
-
-  if (!dash || !inv) return null;
+  // Read-only page: computed once on mount, so no setters.
+  const [dash] = useState(() => analyticsService.dashboard());
+  const [inv] = useState(() => analyticsService.inventory());
+  const [txData] = useState(() => transactionsService.all());
 
   const totalIncome  = txData.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
   const totalExpense = txData.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);

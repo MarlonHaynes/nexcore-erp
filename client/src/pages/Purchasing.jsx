@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { purchaseOrdersService, suppliersService, productsService } from '../services/db';
 import { fmtCurrency, fmtDate, PO_FLOW, PO_ACTION } from '../utils/format';
 import { useToast } from '../context/ToastContext';
@@ -18,9 +18,10 @@ function validate(form, items) {
 
 export default function Purchasing() {
   const toast = useToast();
-  const [orders, setOrders] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
-  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState(() => purchaseOrdersService.all());
+  // Lookup lists are loaded once on mount (same as before), so no setters.
+  const [suppliers] = useState(() => suppliersService.all());
+  const [products] = useState(() => productsService.all());
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
@@ -34,7 +35,6 @@ export default function Purchasing() {
   const [receiveTarget, setReceiveTarget] = useState(null);
 
   function refresh() { setOrders(purchaseOrdersService.all()); }
-  useEffect(() => { refresh(); setSuppliers(suppliersService.all()); setProducts(productsService.all()); }, []);
 
   const suppMap = Object.fromEntries(suppliers.map(s=>[s.id,s]));
   const prodMap = Object.fromEntries(products.map(p=>[p.id,p]));

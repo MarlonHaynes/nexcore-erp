@@ -1,30 +1,22 @@
-cat > .gitignore << 'EOF'
 # Dependencies
 node_modules/
-*/node_modules/
 
 # Build output
-client/dist/
-client/build/
+dist/
+build/
 
-# Environment files — never commit these
+# Secrets — the important one
 .env
+.env.local
 server/.env
 client/.env
-*.env.local
 
 # Logs
 *.log
-npm-debug.log*
+logs/
 
-# OS
+# OS / editor junk
 .DS_Store
 Thumbs.db
-
-# IDE
-.vscode/settings.json
+.vscode/
 .idea/
-
-# Zip artifacts
-*.zip
-EOF

@@ -1,12 +1,12 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { customersService, salesOrdersService } from '../services/db';
 import { fmtCurrency, fmtDate } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import {
   PageHeader, Card, Badge, Button, Input, Select, Textarea,
-  SearchBar, FilterPill, Modal, Confirm, EmptyState, StatCard, Tabs
+  SearchBar, Modal, Confirm, EmptyState, StatCard, Tabs
 } from '../components/ui/index.jsx';
-import { Plus, Users, Eye, Edit2, Trash2, TrendingUp, ShoppingCart, DollarSign } from 'lucide-react';
+import { Plus, Users, Eye, Edit2, Trash2, TrendingUp } from 'lucide-react';
 
 const EMPTY = { name:'', email:'', phone:'', address:'', industry:'', status:'active', notes:'' };
 
@@ -20,7 +20,9 @@ function validate(form) {
 
 export default function Customers() {
   const toast = useToast();
-  const [customers, setCustomers] = useState([]);
+  // Lazy initializer: localStorage reads are synchronous, so load before the
+  // first render instead of rendering empty and re-rendering from an effect.
+  const [customers, setCustomers] = useState(() => customersService.all());
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
@@ -32,7 +34,6 @@ export default function Customers() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   function refresh() { setCustomers(customersService.all()); }
-  useEffect(() => { refresh(); }, []);
 
   const filtered = useMemo(() =>
     customersService.all({ search, status: statusFilter||undefined }),
@@ -91,7 +92,6 @@ export default function Customers() {
     { value:'active', label:'Active',   count:counts.active },
     { value:'inactive',label:'Inactive',count:counts.inactive },
   ];
-  const SO_STATUS = { draft:'badge-draft', confirmed:'badge-confirmed', shipped:'badge-shipped', invoiced:'badge-invoiced' };
 
   return (
     <div>

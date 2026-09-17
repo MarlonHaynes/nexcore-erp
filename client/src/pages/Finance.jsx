@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { invoicesService, transactionsService, salesOrdersService, customersService } from '../services/db';
 import { fmtCurrency, fmtDate } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import {
-  PageHeader, Card, CardHeader, Badge, Button, Input, Select, Textarea,
+  PageHeader, Card, Badge, Button, Input, Select,
   SearchBar, Modal, Confirm, EmptyState, StatCard, Tabs
 } from '../components/ui/index.jsx';
 import { Plus, Receipt, CheckCircle, TrendingUp, TrendingDown, AlertTriangle, DollarSign } from 'lucide-react';
@@ -49,10 +49,12 @@ function TxModal({ open, onClose, onSave }) {
 
 export default function Finance() {
   const toast = useToast();
-  const [invoices, setInvoices] = useState([]);
-  const [transactions, setTransactions] = useState([]);
-  const [customers, setCustomers] = useState([]);
-  const [orders, setOrders] = useState([]);
+  // checkOverdue() writes to storage, but it is idempotent, so it is safe even
+  // though StrictMode calls initializers twice in development.
+  const [invoices, setInvoices] = useState(() => { invoicesService.checkOverdue(); return invoicesService.all(); });
+  const [transactions, setTransactions] = useState(() => transactionsService.all());
+  const [customers, setCustomers] = useState(() => customersService.all());
+  const [orders, setOrders] = useState(() => salesOrdersService.all());
   const [tab, setTab] = useState('invoices');
   const [invSearch, setInvSearch] = useState('');
   const [invStatus, setInvStatus] = useState('');
@@ -69,7 +71,6 @@ export default function Finance() {
     setCustomers(customersService.all());
     setOrders(salesOrdersService.all());
   }
-  useEffect(() => { refresh(); }, []);
 
   const custMap = Object.fromEntries(customers.map(c=>[c.id,c]));
   const orderMap = Object.fromEntries(orders.map(o=>[o.id,o]));

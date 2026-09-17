@@ -1,17 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { settingsService } from '../services/db';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, Card, CardHeader, Button, Input, Select } from '../components/ui/index.jsx';
-import { Settings as SettingsIcon, Building2, DollarSign, Bell } from 'lucide-react';
 
 export default function Settings() {
   const toast = useToast();
-  const [settings, setSettings] = useState({});
+  const [settings, setSettings] = useState(() => settingsService.get());
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => { setSettings(settingsService.get()); }, []);
-
-  const f = k => e => setSettings(s=>({...s,[k]:e.type==='checkbox'?e.checked:e.target.value}));
 
   async function handleSave() {
     setSaving(true);

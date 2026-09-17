@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { salesOrdersService, customersService, productsService } from '../services/db';
 import { fmtCurrency, fmtDate, SO_FLOW, SO_ACTION, STATUS_COLORS } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import {
-  PageHeader, Card, Badge, Button, Input, Select, Textarea,
-  SearchBar, FilterPill, Modal, Confirm, EmptyState, StatCard, Tabs
+  PageHeader, Card, Badge, Button, Select, Textarea,
+  SearchBar, Modal, Confirm, EmptyState, Tabs
 } from '../components/ui/index.jsx';
 import { LineItems } from '../components/ui/LineItems.jsx';
 import { Plus, ShoppingCart, Eye, Trash2, ChevronRight, FileText, CheckCircle, Truck, PackageCheck } from 'lucide-react';
@@ -20,9 +20,10 @@ const STATUS_ICONS = { draft: FileText, confirmed: CheckCircle, shipped: Truck, 
 
 export default function SalesOrders() {
   const toast = useToast();
-  const [orders, setOrders] = useState([]);
-  const [customers, setCustomers] = useState([]);
-  const [products, setProducts] = useState([]);
+  const [orders, setOrders] = useState(() => salesOrdersService.all());
+  // Lookup lists are loaded once on mount (same as before), so no setters.
+  const [customers] = useState(() => customersService.all());
+  const [products] = useState(() => productsService.all());
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
@@ -35,11 +36,6 @@ export default function SalesOrders() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   function refresh() { setOrders(salesOrdersService.all()); }
-  useEffect(() => {
-    refresh();
-    setCustomers(customersService.all());
-    setProducts(productsService.all());
-  }, []);
 
   const custMap = Object.fromEntries(customers.map(c=>[c.id,c]));
   const prodMap = Object.fromEntries(products.map(p=>[p.id,p]));

@@ -70,4 +70,7 @@ export function ToastProvider({ children }) {
   );
 }
 
+// Exporting the hook beside the provider is the standard context pattern. The
+// rule only concerns dev hot-reload (edits here trigger a full page reload).
+// eslint-disable-next-line react-refresh/only-export-components
 export const useToast = () => useContext(ToastContext);

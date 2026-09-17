@@ -1,6 +1,4 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useEffect } from 'react';
-import { seedIfEmpty } from './services/db';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import Layout from './components/layout/Layout';
@@ -41,7 +39,6 @@ function AppRoutes() {
 }
 
 export default function App() {
-  useEffect(() => { seedIfEmpty(); }, []);
   return (
     <ToastProvider>
       <AuthProvider>

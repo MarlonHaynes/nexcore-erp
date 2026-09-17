@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { productsService, suppliersService } from '../services/db';
 import { fmtCurrency, fmtNumber } from '../utils/format';
 import { useToast } from '../context/ToastContext';
@@ -24,8 +24,8 @@ function validate(form) {
 
 export default function Inventory() {
   const toast = useToast();
-  const [products, setProducts] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
+  const [products, setProducts] = useState(() => productsService.all());
+  const [suppliers, setSuppliers] = useState(() => suppliersService.all());
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
   const [stockFilter, setStockFilter] = useState('');
@@ -40,7 +40,6 @@ export default function Inventory() {
     setProducts(productsService.all());
     setSuppliers(suppliersService.all());
   }
-  useEffect(() => { refresh(); }, []);
 
   const categories = productsService.categories();
   const suppMap = Object.fromEntries(suppliers.map(s => [s.id, s]));

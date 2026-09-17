@@ -1,18 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { analyticsService } from '../services/db';
-import { fmtCurrency, fmtDate, STATUS_COLORS } from '../utils/format';
+import { fmtCurrency, fmtDate } from '../utils/format';
 import { StatCard, Card, CardHeader, Badge, PageHeader } from '../components/ui/index.jsx';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend
 } from 'recharts';
 import {
-  TrendingUp, ShoppingCart, AlertTriangle, Clock,
+  TrendingUp, ShoppingCart, AlertTriangle,
   DollarSign, Package, ArrowRight, TrendingDown
 } from 'lucide-react';
-
-const CHART_COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6'];
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
@@ -29,11 +27,9 @@ const CustomTooltip = ({ active, payload, label }) => {
 };
 
 export default function Dashboard() {
-  const [data, setData] = useState(null);
+  // Computed once on mount; the dashboard never mutates data, so no setter.
+  const [data] = useState(() => analyticsService.dashboard());
   const navigate = useNavigate();
-
-  useEffect(() => { setData(analyticsService.dashboard()); }, []);
-  if (!data) return null;
 
   const SO_STATUS_COLORS = { draft:'#71717a', confirmed:'#60a5fa', shipped:'#a78bfa', invoiced:'#34d399' };
 

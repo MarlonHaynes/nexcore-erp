@@ -1,0 +1,30 @@
+# Repo-wide ignores. Lives at the root so it covers client/ and server/ alike.
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+
+# Environment files — secrets (DB URLs, JWT keys) must never be committed.
+# Commit a .env.example with placeholder values instead.
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# Zip artifacts
+*.zip

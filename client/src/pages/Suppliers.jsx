@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { suppliersService, purchaseOrdersService } from '../services/db';
 import { fmtCurrency, fmtDate } from '../utils/format';
 import { useToast } from '../context/ToastContext';
@@ -20,7 +20,7 @@ function validate(form) {
 
 export default function Suppliers() {
   const toast = useToast();
-  const [suppliers, setSuppliers] = useState([]);
+  const [suppliers, setSuppliers] = useState(() => suppliersService.all());
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
@@ -32,7 +32,6 @@ export default function Suppliers() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   function refresh() { setSuppliers(suppliersService.all()); }
-  useEffect(() => { refresh(); }, []);
 
   const filtered = useMemo(() =>
     suppliersService.all({ search, status: statusFilter||undefined }),
