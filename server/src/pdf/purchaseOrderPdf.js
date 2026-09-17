@@ -8,11 +8,13 @@ import {
 export async function streamPurchaseOrderPdf(res, id) {
   const po = await db.one(
     `SELECT po.*, t.total, u.name AS created_by_name,
+            w.code AS warehouse_code, w.name AS warehouse_name, w.address AS warehouse_address,
             s.name AS supplier_name, s.contact, s.email, s.phone, s.address, s.payment_terms, s.lead_time_days,
             (COALESCE(po.sent_on, po.order_date) + s.lead_time_days) AS expected_on
        FROM purchase_orders po
        JOIN purchase_order_totals t ON t.purchase_order_id = po.id
        JOIN suppliers s ON s.id = po.supplier_id
+       JOIN warehouses w ON w.id = po.warehouse_id
        LEFT JOIN users u ON u.id = po.created_by
       WHERE po.id = $1`,
     [id],
@@ -43,7 +45,7 @@ export async function streamPurchaseOrderPdf(res, id) {
   });
   drawParties(doc, [
     { label: 'Vendor', lines: [po.supplierName, `Attn: ${po.contact}`, po.address, po.email, po.phone] },
-    { label: 'Ship to', lines: [company.companyName, 'Receiving dock', company.companyAddress, company.companyPhone] },
+    { label: `Ship to (${po.warehouseCode})`, lines: [company.companyName, `${po.warehouseName} — receiving dock`, po.warehouseAddress || company.companyAddress, company.companyPhone] },
   ]);
 
   drawTable(

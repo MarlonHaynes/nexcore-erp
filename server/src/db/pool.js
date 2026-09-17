@@ -21,12 +21,11 @@ export const pool = new pg.Pool({
   // stricter option and can be added when deploying.
   ssl: config.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
   max: 10,
-});
-
-pool.on('connect', (client) => {
-  // Queued before any other query on this connection, so CURRENT_DATE and
-  // now() use the company's timezone for every statement.
-  client.query(`SET TIME ZONE '${config.APP_TIMEZONE.replace(/'/g, "''")}'`);
+  // Runs once per new connection, and the pool WAITS for it before handing the
+  // connection out — so CURRENT_DATE and now() use the company's timezone for
+  // every statement. (A fire-and-forget 'connect' listener would let the first
+  // real query race the SET on the same connection.)
+  onConnect: (client) => client.query(`SET TIME ZONE '${config.APP_TIMEZONE.replace(/'/g, "''")}'`),
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────

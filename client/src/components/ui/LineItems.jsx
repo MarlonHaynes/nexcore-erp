@@ -3,7 +3,8 @@ import { fmtCurrency } from '../../utils/format';
 
 export function LineItems({ items, products, onChange, type = 'sale' }) {
   const priceField = type === 'sale' ? 'unitPrice' : 'unitCost';
-  const productPrice = (p) => (type === 'sale' ? p.price : p.cost);
+  // New purchase lines default to the last price paid for the product.
+  const productPrice = (p) => (type === 'sale' ? p.price : p.lastCost);
 
   function addLine() {
     onChange([...items, { productId: '', qty: 1, [priceField]: 0 }]);

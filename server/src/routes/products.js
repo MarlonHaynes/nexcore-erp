@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db, withTransaction } from '../db/pool.js';
-import { notFound } from '../lib/httpError.js';
+import { forbidden, notFound } from '../lib/httpError.js';
 import { money, parseId, text } from '../lib/validation.js';
 import { requireRole } from '../middleware/auth.js';
 import { PRODUCT_SELECT, createProduct, deleteProduct, updateProduct } from '../services/products.js';
@@ -15,10 +15,16 @@ const productSchema = z.object({
   description: text(2000).default(''),
   barcode: text(50).default(''),
   price: money,
-  cost: money,
-  stock: z.coerce.number().int().min(0).max(10_000_000),
+  cost: money, // last purchase cost (also the unit cost of any opening stock)
   minStock: z.coerce.number().int().min(0).max(10_000_000),
+  reorderQty: z.coerce.number().int().min(0).max(10_000_000).default(0),
   supplierId: z.coerce.number().int().positive().nullable().default(null),
+});
+
+// Stock is never set by editing a product; only new products may start with stock.
+const createSchema = productSchema.extend({
+  openingStock: z.coerce.number().int().min(0).max(10_000_000).default(0),
+  warehouseId: z.coerce.number().int().positive().optional(),
 });
 
 router.get('/', async (req, res) => {
@@ -32,7 +38,8 @@ router.get('/:id', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const data = productSchema.parse(req.body);
+  const data = createSchema.parse(req.body);
+  if (data.openingStock > 0 && req.user.role !== 'admin') throw forbidden('Only admins can set opening stock.');
   const { id } = await withTransaction((tx) => createProduct(tx, data, req.user));
   res.status(201).json(await db.one(`${PRODUCT_SELECT} WHERE p.id = $1`, [id]));
 });
@@ -40,7 +47,7 @@ router.post('/', async (req, res) => {
 router.put('/:id', async (req, res) => {
   const id = parseId(req.params.id);
   const data = productSchema.parse(req.body);
-  await withTransaction((tx) => updateProduct(tx, id, data, req.user));
+  await withTransaction((tx) => updateProduct(tx, id, data));
   res.json(await db.one(`${PRODUCT_SELECT} WHERE p.id = $1`, [id]));
 });
 

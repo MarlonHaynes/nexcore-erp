@@ -1,11 +1,13 @@
 import { conflict, notFound, unprocessable } from '../lib/httpError.js';
 import { ACCOUNTS, postJournalEntry } from './ledger.js';
+import { getWarehouse, issueStock, lockProducts } from './inventory.js';
 
 // Sales order lifecycle:  draft → confirmed → shipped → invoiced
 //
 // Each transition is its own function (and endpoint) rather than a generic
 // "PATCH status", because each has different rules and side effects:
-//   ship    → removes stock, posts COGS   (Dr Cost of Goods Sold / Cr Inventory)
+//   ship    → removes stock from the order's warehouse at weighted-average
+//             cost, posts COGS           (Dr Cost of Goods Sold / Cr Inventory)
 //   invoice → creates the invoice, posts  (Dr Accounts Receivable / Cr Revenue, Cr HST Payable)
 //
 // Every function takes a transaction client, so the status change, the stock
@@ -15,12 +17,16 @@ import { ACCOUNTS, postJournalEntry } from './ledger.js';
 const ORDER_SELECT = `
   SELECT so.id, so.customer_id, c.name AS customer_name, so.status, so.order_date AS date,
          so.notes, so.created_by, so.confirmed_on, so.shipped_on, so.created_at,
+         so.warehouse_id, w.code AS warehouse_code, w.name AS warehouse_name,
          t.item_count, t.subtotal,
-         inv.id AS invoice_id
+         inv.id AS invoice_id,
+         q.id AS quote_id, q.current_version AS quote_version
     FROM sales_orders so
     JOIN customers c ON c.id = so.customer_id
+    JOIN warehouses w ON w.id = so.warehouse_id
     JOIN sales_order_totals t ON t.sales_order_id = so.id
-    LEFT JOIN invoices inv ON inv.sales_order_id = so.id`;
+    LEFT JOIN invoices inv ON inv.sales_order_id = so.id
+    LEFT JOIN quotes q ON q.sales_order_id = so.id`;
 
 export function listSalesOrders(db, { customerId } = {}) {
   return db.query(
@@ -60,16 +66,19 @@ export async function assertProductsExist(tx, productIds) {
   if (found.n !== unique.length) throw unprocessable('One or more line items reference a product that does not exist.');
 }
 
-export async function createSalesOrder(tx, { customerId, notes = '', items }, user, opts = {}) {
+export async function createSalesOrder(tx, { customerId, warehouseId, notes = '', items }, user, opts = {}) {
   const customer = await tx.one('SELECT status FROM customers WHERE id = $1', [customerId]);
   if (!customer) throw unprocessable('Customer does not exist.');
   if (customer.status !== 'active') throw unprocessable('Cannot create an order for an inactive customer.');
   await assertProductsExist(tx, items.map((i) => i.productId));
+  const warehouse = await getWarehouse(tx, warehouseId);
 
   const order = await tx.one(
-    `INSERT INTO sales_orders (customer_id, notes, created_by, order_date)
-     VALUES ($1, $2, $3, COALESCE($4::date, CURRENT_DATE)) RETURNING id`,
-    [customerId, notes, user.id, opts.date ?? null],
+    `INSERT INTO sales_orders (customer_id, warehouse_id, notes, created_by, order_date, status, confirmed_on)
+     VALUES ($1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6,
+             CASE WHEN $6 = 'confirmed' THEN COALESCE($5::date, CURRENT_DATE) END)
+     RETURNING id`,
+    [customerId, warehouse.id, notes, user.id, opts.date ?? null, opts.status ?? 'draft'],
   );
   // unnest() turns parallel arrays into rows: one INSERT for all line items.
   await tx.query(
@@ -89,57 +98,51 @@ export async function confirmSalesOrder(tx, id, user, opts = {}) {
 }
 
 export async function shipSalesOrder(tx, id, user, opts = {}) {
-  await lockOrder(tx, id, 'confirmed', 'shipped');
+  const order = await lockOrder(tx, id, 'confirmed', 'shipped');
+  const { warehouseId, code: warehouseCode } = await tx.one(
+    'SELECT w.id AS warehouse_id, w.code FROM sales_orders so JOIN warehouses w ON w.id = so.warehouse_id WHERE so.id = $1',
+    [order.id],
+  );
 
+  const need = await tx.query(
+    'SELECT product_id, sum(qty)::int AS qty FROM sales_order_items WHERE sales_order_id = $1 GROUP BY product_id ORDER BY product_id',
+    [id],
+  );
   // Lock the affected product rows in id order. Locking in a consistent order
   // means two concurrent shipments can't deadlock waiting on each other.
-  const lines = await tx.query(
-    `SELECT p.id, p.sku, p.name, p.qty_on_hand, p.cost, need.qty
-       FROM (SELECT product_id, sum(qty)::int AS qty
-               FROM sales_order_items WHERE sales_order_id = $1 GROUP BY product_id) need
-       JOIN products p ON p.id = need.product_id
-      ORDER BY p.id
-        FOR UPDATE OF p`,
-    [id],
-  );
+  await lockProducts(tx, need.map((n) => n.productId));
 
-  const shortages = lines.filter((l) => l.qtyOnHand < l.qty);
+  // Check every line first so the error lists ALL shortages, not just the first.
+  const shortages = await tx.query(
+    `SELECT p.sku, p.name, COALESCE(sl.qty_on_hand, 0) AS on_hand, n.qty AS required
+       FROM unnest($1::int[], $2::int[]) AS n(product_id, qty)
+       JOIN products p ON p.id = n.product_id
+       LEFT JOIN stock_levels sl ON sl.product_id = n.product_id AND sl.warehouse_id = $3
+      WHERE COALESCE(sl.qty_on_hand, 0) < n.qty`,
+    [need.map((n) => n.productId), need.map((n) => n.qty), warehouseId],
+  );
   if (shortages.length) {
-    throw conflict(
-      `Cannot ship SO-${id}: insufficient stock.`,
-      shortages.map((s) => ({ sku: s.sku, name: s.name, onHand: s.qtyOnHand, required: s.qty })),
-    );
+    throw conflict(`Cannot ship SO-${id} from ${warehouseCode}: insufficient stock.`, shortages);
   }
 
-  const shippedOn = await tx.one('SELECT COALESCE($1::date, CURRENT_DATE) AS d', [opts.date ?? null]);
+  const { d: shippedOn } = await tx.one('SELECT COALESCE($1::date, CURRENT_DATE) AS d', [opts.date ?? null]);
+  for (const line of need) {
+    await issueStock(tx, {
+      productId: line.productId, warehouseId, qty: line.qty,
+      reason: 'sales_shipment', refType: 'sales_order', refId: id, date: shippedOn, user,
+    });
+  }
+  await tx.query(`UPDATE sales_orders SET status = 'shipped', shipped_on = $2 WHERE id = $1`, [id, shippedOn]);
 
-  await tx.query(
-    `UPDATE products p SET qty_on_hand = p.qty_on_hand - need.qty
-       FROM (SELECT product_id, sum(qty) AS qty FROM sales_order_items WHERE sales_order_id = $1 GROUP BY product_id) need
-      WHERE p.id = need.product_id`,
-    [id],
-  );
-  await tx.query(
-    `INSERT INTO stock_movements (product_id, qty_change, reason, unit_cost, ref_type, ref_id, moved_on, created_by)
-     SELECT i.product_id, -sum(i.qty), 'sales_shipment', p.cost, 'sales_order', $1, $2, $3
-       FROM sales_order_items i JOIN products p ON p.id = i.product_id
-      WHERE i.sales_order_id = $1
-      GROUP BY i.product_id, p.cost`,
-    [id, shippedOn.d, user.id],
-  );
-  await tx.query(`UPDATE sales_orders SET status = 'shipped', shipped_on = $2 WHERE id = $1`, [id, shippedOn.d]);
-
-  // Cost of goods sold at the product's current cost. (Phase 5 replaces this
-  // with weighted-average cost.) Computed in SQL: no float arithmetic.
+  // COGS = the value that actually left inventory, summed in SQL.
   const { cogs } = await tx.one(
-    `SELECT COALESCE(sum(i.qty * p.cost), 0)::numeric(14,2) AS cogs
-       FROM sales_order_items i JOIN products p ON p.id = i.product_id
-      WHERE i.sales_order_id = $1`,
+    `SELECT COALESCE(-sum(value_change), 0)::numeric(14,2) AS cogs
+       FROM stock_movements WHERE ref_type = 'sales_order' AND ref_id = $1 AND reason = 'sales_shipment'`,
     [id],
   );
   if (cogs > 0) {
     await postJournalEntry(tx, {
-      date: shippedOn.d,
+      date: shippedOn,
       memo: `Cost of goods shipped — SO-${id}`,
       sourceType: 'sales_shipment',
       sourceId: id,

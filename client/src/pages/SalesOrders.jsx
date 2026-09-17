@@ -33,11 +33,12 @@ export default function SalesOrders() {
   const { data, loading, error, reload } = useApi('/sales-orders');
   const { data: customersData } = useApi('/customers');
   const { data: productsData } = useApi('/products');
+  const { data: warehousesData } = useApi('/warehouses');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
   const [detail, setDetail] = useState(null);
-  const [form, setForm] = useState({ customerId:'', notes:'' });
+  const [form, setForm] = useState({ customerId:'', warehouseId:'', notes:'' });
   const [lineItems, setLineItems] = useState([{ productId:'', qty:1, unitPrice:0 }]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -67,7 +68,7 @@ export default function SalesOrders() {
   if (loading) return <PageLoader />;
 
   function openCreate() {
-    setForm({ customerId:'', notes:'' });
+    setForm({ customerId:'', warehouseId:String((warehousesData ?? []).find(w=>w.isDefault)?.id ?? ''), notes:'' });
     setLineItems([{ productId:'', qty:1, unitPrice:0 }]);
     setErrors({});
     setModal(true);
@@ -92,7 +93,9 @@ export default function SalesOrders() {
       productId:+l.productId, qty:+l.qty, unitPrice:+l.unitPrice,
     }));
     try {
-      const res = await api.post('/sales-orders', { customerId:+form.customerId, notes:form.notes, items });
+      const res = await api.post('/sales-orders', {
+        customerId:+form.customerId, warehouseId: form.warehouseId ? +form.warehouseId : undefined, notes:form.notes, items,
+      });
       toast.success(`SO-${res.data.id} created successfully.`, 'Order Created');
       reload();
       setModal(false);
@@ -170,7 +173,7 @@ export default function SalesOrders() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-zinc-800">
-                  {['Order #','Customer','Date','Items','Subtotal','Status','Actions'].map(h=>(
+                  {['Order #','Customer','Date','Ship From','Items','Subtotal','Status','Actions'].map(h=>(
                     <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-widest text-zinc-600">{h}</th>
                   ))}
                 </tr>
@@ -179,8 +182,12 @@ export default function SalesOrders() {
                 {filtered.map(o=>(
                   <tr key={o.id} className="border-b border-zinc-900 last:border-0 hover:bg-zinc-900/40 transition-colors">
                     <td className="px-4 py-3 text-sm font-mono text-indigo-400 font-medium">SO-{o.id}</td>
-                    <td className="px-4 py-3 text-sm font-medium text-zinc-200">{o.customerName}</td>
+                    <td className="px-4 py-3">
+                      <p className="text-sm font-medium text-zinc-200">{o.customerName}</p>
+                      {o.quoteId && <p className="text-xs font-mono text-zinc-600">from Q-{o.quoteId} v{o.quoteVersion}</p>}
+                    </td>
                     <td className="px-4 py-3 text-sm text-zinc-500">{fmtDate(o.date)}</td>
+                    <td className="px-4 py-3 text-xs font-mono text-zinc-500">{o.warehouseCode}</td>
                     <td className="px-4 py-3 text-sm text-zinc-500">{o.itemCount} item{o.itemCount!==1?'s':''}</td>
                     <td className="px-4 py-3 text-sm font-semibold text-emerald-400">{fmtCurrency(o.subtotal)}</td>
                     <td className="px-4 py-3"><Badge status={o.status}/></td>
@@ -211,7 +218,7 @@ export default function SalesOrders() {
           open={!!detail}
           onClose={()=>setDetail(null)}
           title={`SO-${detail.id}`}
-          subtitle={`${detail.customerName} · Created ${fmtDate(detail.date)}`}
+          subtitle={`${detail.customerName} · Created ${fmtDate(detail.date)} · Ships from ${detail.warehouseCode}${detail.quoteId ? ` · From quote Q-${detail.quoteId} v${detail.quoteVersion}` : ''}`}
           maxWidth="max-w-2xl"
           footer={
             <>
@@ -305,10 +312,15 @@ export default function SalesOrders() {
         }
       >
         <div className="space-y-4">
-          <Select label="Customer" required value={form.customerId} onChange={e=>setForm(f=>({...f,customerId:e.target.value}))} error={errors.customerId}>
-            <option value="">— Select customer —</option>
-            {customers.filter(c=>c.status==='active').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
+          <div className="grid grid-cols-2 gap-4">
+            <Select label="Customer" required value={form.customerId} onChange={e=>setForm(f=>({...f,customerId:e.target.value}))} error={errors.customerId}>
+              <option value="">— Select customer —</option>
+              {customers.filter(c=>c.status==='active').map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+            <Select label="Ship From" value={form.warehouseId} onChange={e=>setForm(f=>({...f,warehouseId:e.target.value}))}>
+              {(warehousesData ?? []).filter(w=>w.active).map(w=><option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
+            </Select>
+          </div>
           <Textarea label="Notes" value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))} placeholder="Order notes, special instructions…" rows={2} />
           <div className="border-t border-zinc-800 pt-4">
             <LineItems items={lineItems} products={products} onChange={setLineItems} type="sale" />

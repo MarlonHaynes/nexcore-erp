@@ -19,6 +19,10 @@ const CONSTRAINT_MESSAGES = {
   invoices_sales_order_id_key: 'This sales order has already been invoiced.',
   journal_entries_one_posting_per_source: 'This document has already been posted to the ledger.',
   journal_entries_reverses_entry_id_key: 'This journal entry has already been reversed.',
+  quotes_sales_order_id_key: 'This quote has already been converted to a sales order.',
+  warehouses_code_key: 'A warehouse with that code already exists.',
+  warehouses_check: 'The default warehouse cannot be deactivated.',
+  stock_levels_qty_on_hand_check: 'Not enough stock in that warehouse.',
 };
 
 // eslint-disable-next-line no-unused-vars -- Express identifies error handlers by their 4 arguments.

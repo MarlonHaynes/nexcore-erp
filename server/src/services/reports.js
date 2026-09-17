@@ -166,7 +166,11 @@ export async function dashboard(db) {
        pl.expenses::numeric(14,2)               AS total_expenses,
        (pl.revenue - pl.expenses)::numeric(14,2) AS net_profit,
        (SELECT count(*) FROM sales_orders WHERE status IN ('draft', 'confirmed', 'shipped'))::int AS open_orders,
-       (SELECT count(*) FROM products WHERE qty_on_hand <= min_stock)::int AS low_stock,
+       -- "Needs reordering" uses projected stock, not just what's on the shelf.
+       (SELECT count(*) FROM inventory_position ip JOIN products p ON p.id = ip.product_id
+         WHERE ip.projected <= p.min_stock)::int AS low_stock,
+       (SELECT count(*) FROM quote_summaries WHERE effective_status = 'sent')::int AS open_quotes,
+       (SELECT COALESCE(sum(subtotal), 0) FROM quote_summaries WHERE effective_status = 'sent')::numeric(14,2) AS open_quotes_value,
        (SELECT COALESCE(sum(balance), 0) FROM invoice_balances)::numeric(14,2) AS unpaid_ar,
        (SELECT count(*) FROM invoice_balances WHERE status = 'overdue')::int AS overdue_count
        FROM pl`,
@@ -191,31 +195,48 @@ export async function dashboard(db) {
         GROUP BY s.status, s.ord ORDER BY s.ord`,
     ),
     db.query(
-      `SELECT id, name, sku, qty_on_hand AS stock, min_stock FROM products
-        WHERE qty_on_hand <= min_stock ORDER BY qty_on_hand::numeric / GREATEST(min_stock, 1), name LIMIT 5`,
+      `SELECT p.id, p.name, p.sku, ip.qty_on_hand AS stock, ip.projected, p.min_stock
+         FROM inventory_position ip JOIN products p ON p.id = ip.product_id
+        WHERE ip.projected <= p.min_stock
+        ORDER BY ip.projected::numeric / GREATEST(p.min_stock, 1), p.name LIMIT 5`,
     ),
   ]);
   return { ...kpis, monthlyData, topCustomers, recentOrders, statusBreakdown, lowStockItems };
 }
 
+/**
+ * Inventory valuation at weighted-average cost. Product values are the exact
+ * figures the ledger was posted with, so total_value must equal GL 1300.
+ * Per-warehouse values are an allocation (units × company-wide average).
+ */
 export async function inventoryValuation(db) {
   const products = await db.query(
-    `SELECT id, name, sku, category, qty_on_hand AS stock, min_stock, cost, price,
-            (qty_on_hand * cost)::numeric(14,2)  AS cost_value,
-            (qty_on_hand * price)::numeric(14,2) AS retail_value
-       FROM products ORDER BY qty_on_hand * cost DESC`,
+    `SELECT p.id, p.name, p.sku, p.category, ps.qty_on_hand AS stock, p.min_stock, ps.avg_cost, p.price,
+            p.inventory_value AS cost_value,
+            (ps.qty_on_hand * p.price)::numeric(14,2) AS retail_value
+       FROM products p JOIN product_stock ps ON ps.product_id = p.id
+      ORDER BY p.inventory_value DESC, p.name`,
   );
   const byCategory = await db.query(
-    `SELECT category, count(*)::int AS count, sum(qty_on_hand)::int AS items,
-            sum(qty_on_hand * cost)::numeric(14,2) AS value
-       FROM products GROUP BY category ORDER BY value DESC`,
+    `SELECT p.category, count(*)::int AS count, sum(ps.qty_on_hand)::int AS items,
+            sum(p.inventory_value)::numeric(14,2) AS value
+       FROM products p JOIN product_stock ps ON ps.product_id = p.id
+      GROUP BY p.category ORDER BY value DESC`,
+  );
+  const byWarehouse = await db.query(
+    `SELECT w.id, w.code, w.name, COALESCE(sum(sl.qty_on_hand), 0)::int AS units,
+            COALESCE(sum(round(sl.qty_on_hand * ps.avg_cost, 2)), 0)::numeric(14,2) AS value
+       FROM warehouses w
+       LEFT JOIN stock_levels sl ON sl.warehouse_id = w.id
+       LEFT JOIN product_stock ps ON ps.product_id = sl.product_id
+      GROUP BY w.id ORDER BY w.is_default DESC, w.code`,
   );
   const totals = await db.one(
-    `SELECT COALESCE(sum(qty_on_hand * cost), 0)::numeric(14,2)  AS total_value,
-            COALESCE(sum(qty_on_hand * price), 0)::numeric(14,2) AS retail_value,
+    `SELECT COALESCE(sum(p.inventory_value), 0)::numeric(14,2) AS total_value,
+            COALESCE(sum(ps.qty_on_hand * p.price), 0)::numeric(14,2) AS retail_value,
             (SELECT COALESCE(sum(l.debit - l.credit), 0) FROM journal_lines l JOIN accounts a ON a.id = l.account_id
               WHERE a.code = '1300')::numeric(14,2) AS gl_inventory_balance
-       FROM products`,
+       FROM products p JOIN product_stock ps ON ps.product_id = p.id`,
   );
-  return { products, byCategory, ...totals };
+  return { products, byCategory, byWarehouse, ...totals };
 }

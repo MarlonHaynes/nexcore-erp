@@ -12,6 +12,7 @@ import Suppliers from './pages/Suppliers';
 import Finance   from './pages/Finance';
 import Reports   from './pages/Reports';
 import Settings  from './pages/Settings';
+import Quotes    from './pages/Quotes';
 import { Spinner } from './components/ui/index.jsx';
 
 function Guard({ children }) {
@@ -32,6 +33,7 @@ function AppRoutes() {
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />
       <Route path="/"          element={<Guard><Dashboard /></Guard>} />
       <Route path="/inventory" element={<Guard><Inventory /></Guard>} />
+      <Route path="/quotes"    element={<Guard><Quotes /></Guard>} />
       <Route path="/sales"     element={<Guard><SalesOrders /></Guard>} />
       <Route path="/purchasing"element={<Guard><Purchasing /></Guard>} />
       <Route path="/customers" element={<Guard><Customers /></Guard>} />

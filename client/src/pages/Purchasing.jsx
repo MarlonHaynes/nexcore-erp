@@ -26,11 +26,12 @@ export default function Purchasing() {
   const { data, loading, error, reload } = useApi('/purchase-orders');
   const { data: suppliersData } = useApi('/suppliers');
   const { data: productsData } = useApi('/products');
+  const { data: warehousesData } = useApi('/warehouses');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
   const [detail, setDetail] = useState(null);
-  const [form, setForm] = useState({ supplierId:'', notes:'' });
+  const [form, setForm] = useState({ supplierId:'', warehouseId:'', notes:'' });
   const [lineItems, setLineItems] = useState([{ productId:'', qty:1, unitCost:0 }]);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -60,7 +61,7 @@ export default function Purchasing() {
   if (loading) return <PageLoader />;
 
   function openCreate() {
-    setForm({ supplierId:'', notes:'' });
+    setForm({ supplierId:'', warehouseId:String((warehousesData ?? []).find(w=>w.isDefault)?.id ?? ''), notes:'' });
     setLineItems([{ productId:'', qty:1, unitCost:0 }]);
     setErrors({});
     setModal(true);
@@ -85,7 +86,9 @@ export default function Purchasing() {
       productId:+l.productId, qty:+l.qty, unitCost:+l.unitCost,
     }));
     try {
-      const res = await api.post('/purchase-orders', { supplierId:+form.supplierId, notes:form.notes, items });
+      const res = await api.post('/purchase-orders', {
+        supplierId:+form.supplierId, warehouseId: form.warehouseId ? +form.warehouseId : undefined, notes:form.notes, items,
+      });
       toast.success(`PO-${res.data.id} created successfully.`,'Purchase Order Created');
       reload(); setModal(false);
     } catch (err) {
@@ -160,7 +163,7 @@ export default function Purchasing() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-zinc-800">
-                  {['PO #','Supplier','Date','Items','Total','Status','Actions'].map(h=>(
+                  {['PO #','Supplier','Date','Receive Into','Items','Total','Status','Actions'].map(h=>(
                     <th key={h} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-widest text-zinc-600">{h}</th>
                   ))}
                 </tr>
@@ -171,6 +174,7 @@ export default function Purchasing() {
                     <td className="px-4 py-3 text-sm font-mono text-indigo-400 font-medium">PO-{o.id}</td>
                     <td className="px-4 py-3 text-sm font-medium text-zinc-200">{o.supplierName}</td>
                     <td className="px-4 py-3 text-sm text-zinc-500">{fmtDate(o.date)}</td>
+                    <td className="px-4 py-3 text-xs font-mono text-zinc-500">{o.warehouseCode}</td>
                     <td className="px-4 py-3 text-sm text-zinc-500">{o.itemCount} item{o.itemCount!==1?'s':''}</td>
                     <td className="px-4 py-3 text-sm font-semibold text-amber-400">{fmtCurrency(o.total)}</td>
                     <td className="px-4 py-3"><Badge status={o.status}/></td>
@@ -200,7 +204,7 @@ export default function Purchasing() {
       {/* Detail */}
       {detail&&(
         <Modal open={!!detail} onClose={()=>setDetail(null)} title={`PO-${detail.id}`}
-          subtitle={`${detail.supplierName} · ${fmtDate(detail.date)}`}
+          subtitle={`${detail.supplierName} · ${fmtDate(detail.date)} · Receive into ${detail.warehouseCode}`}
           maxWidth="max-w-2xl"
           footer={
             <>
@@ -268,12 +272,17 @@ export default function Purchasing() {
         }
       >
         <div className="space-y-4">
-          <Select label="Supplier" required value={form.supplierId} onChange={e=>setForm(f=>({...f,supplierId:e.target.value}))} error={errors.supplierId}>
-            <option value="">— Select supplier —</option>
-            {suppliers.filter(s=>s.status==='active').map(s=>(
-              <option key={s.id} value={s.id}>{s.name} (Lead: {s.leadTime} days)</option>
-            ))}
-          </Select>
+          <div className="grid grid-cols-2 gap-4">
+            <Select label="Supplier" required value={form.supplierId} onChange={e=>setForm(f=>({...f,supplierId:e.target.value}))} error={errors.supplierId}>
+              <option value="">— Select supplier —</option>
+              {suppliers.filter(s=>s.status==='active').map(s=>(
+                <option key={s.id} value={s.id}>{s.name} (Lead: {s.leadTime} days)</option>
+              ))}
+            </Select>
+            <Select label="Receive Into" value={form.warehouseId} onChange={e=>setForm(f=>({...f,warehouseId:e.target.value}))}>
+              {(warehousesData ?? []).filter(w=>w.active).map(w=><option key={w.id} value={w.id}>{w.code} · {w.name}</option>)}
+            </Select>
+          </div>
           <Textarea label="Notes" value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))} placeholder="Notes for supplier…" rows={2} />
           <div className="border-t border-zinc-800 pt-4">
             <LineItems items={lineItems} products={products} onChange={setLineItems} type="purchase" />

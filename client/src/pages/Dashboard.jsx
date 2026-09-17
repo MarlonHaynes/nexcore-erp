@@ -63,7 +63,7 @@ export default function Dashboard() {
         <StatCard
           label="Open Orders"
           value={data.openOrders}
-          sub="Draft, confirmed, shipped"
+          sub={`${data.openQuotes} ${data.openQuotes === 1 ? 'quote' : 'quotes'} out · ${fmtCurrency(data.openQuotesValue)} pipeline`}
           icon={ShoppingCart}
           iconColor="text-indigo-400"
           iconBg="bg-indigo-950/60"
@@ -144,8 +144,8 @@ export default function Dashboard() {
 
         <Card>
           <CardHeader
-            title="Low Stock Alerts"
-            subtitle={`${data.lowStock} products need attention`}
+            title="Reorder Alerts"
+            subtitle={`${data.lowStock} products projected at or below reorder point`}
             actions={
               data.lowStock > 0 && (
                 <button onClick={()=>navigate('/inventory')} className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
@@ -168,8 +168,8 @@ export default function Dashboard() {
                     <p className="text-xs text-zinc-600 font-mono">{p.sku}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-red-400">{p.stock} left</p>
-                    <p className="text-xs text-zinc-600">Min: {p.minStock}</p>
+                    <p className="text-sm font-bold text-red-400">{p.projected} projected</p>
+                    <p className="text-xs text-zinc-600">{p.stock} on hand · reorder at {p.minStock}</p>
                   </div>
                 </div>
               ))

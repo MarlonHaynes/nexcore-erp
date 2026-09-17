@@ -14,6 +14,8 @@ import invoiceRoutes from './routes/invoices.js';
 import ledgerRoutes from './routes/ledger.js';
 import reportRoutes from './routes/reports.js';
 import settingsRoutes from './routes/settings.js';
+import quoteRoutes from './routes/quotes.js';
+import inventoryRoutes from './routes/inventory.js';
 
 // The app is built separately from index.js (which calls listen) so tests can
 // import it and send requests without opening a network port.
@@ -40,12 +42,14 @@ export function createApp() {
   app.use('/api/customers', customerRoutes);
   app.use('/api/suppliers', supplierRoutes);
   app.use('/api/products', productRoutes);
+  app.use('/api/quotes', quoteRoutes);
   app.use('/api/sales-orders', salesOrderRoutes);
   app.use('/api/purchase-orders', purchaseOrderRoutes);
   app.use('/api/invoices', invoiceRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api', ledgerRoutes);   // /api/accounts, /api/journal-entries
   app.use('/api', settingsRoutes); // /api/settings, /api/admin/reset-demo
+  app.use('/api', inventoryRoutes); // /api/warehouses, /api/stock-transfers, /api/reorder-alerts, …
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
   app.use(errorHandler);

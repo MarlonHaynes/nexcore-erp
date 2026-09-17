@@ -42,11 +42,12 @@ src/
 ├── app.js              builds the Express app (importable by tests)
 ├── config.js           validates environment variables at startup
 ├── db/                 pool + transaction helper, migration runner, seed
-├── migrations/         001 core schema · 002 general ledger · 003 views
+├── migrations/         001 core · 002 general ledger · 003 views · 004 quotes · 005 inventory depth
 ├── middleware/         auth (JWT cookie, roles) · error handler
 ├── routes/             HTTP layer: validation (zod) + calling services
-├── services/           business rules: order lifecycles, payments, ledger posting, reports
-└── pdf/                invoice, purchase order, packing slip (PDFKit)
+├── services/           business rules: quotes, order lifecycles, inventory costing,
+│                       payments, ledger posting, reports
+└── pdf/                quote, invoice, purchase order, packing slip (PDFKit)
 ```
 
 Simple CRUD (customers, suppliers) runs SQL directly in the route. Anything
@@ -57,8 +58,9 @@ a transaction.
 
 | Business event | Journal entry |
 |---|---|
-| Purchase order received | Dr 1300 Inventory · Cr 2000 Accounts Payable |
-| Sales order shipped | Dr 5000 Cost of Goods Sold · Cr 1300 Inventory |
+| Purchase order received | Dr 1300 Inventory · Cr 2000 Accounts Payable (at the PO's actual cost) |
+| Sales order shipped | Dr 5000 Cost of Goods Sold · Cr 1300 Inventory (at weighted-average cost) |
+| Stock transfer between warehouses | *nothing* — value is unchanged |
 | Sales order invoiced | Dr 1200 Accounts Receivable · Cr 4000 Revenue · Cr 2100 HST Payable |
 | Customer payment | Dr 1000 Cash · Cr 1200 Accounts Receivable |
 | Supplier payment | Dr 2000 Accounts Payable · Cr 1000 Cash |
@@ -68,6 +70,39 @@ a transaction.
 Accrual basis, perpetual inventory. Reports (trial balance, P&L, AR aging) read
 the ledger, and AR aging and inventory valuation reconcile themselves against
 their GL control accounts (1200, 1300).
+
+## Quote-to-cash
+
+```
+Quote (draft v1) ──send──▶ sent ──accept──▶ accepted ──convert──▶ confirmed sales order ──ship──▶ invoice
+                            │  ▲                                    (one transaction)
+                    decline │  │ revise → draft v2 (copy of v1, edit, send again)
+                            ▼  │
+                         declined / expired (sent + past valid-until, derived)
+```
+
+Staff record the customer's decision (with a note such as the customer's PO
+number); there is no public acceptance page.
+
+## Inventory costing (weighted average)
+
+Each product stores `inventory_value` (the cost of all units on hand across all
+warehouses). Average cost = value ÷ units.
+
+| Event | Units | Value |
+|---|---|---|
+| Receipt of 20 @ $270 | +20 in the PO's warehouse | + $5,400.00 (actual cost) |
+| Shipment of 6 of 23 units | −6 from the order's warehouse | − round(value × 6/23, 2) |
+| Shipment of the **last** units | → 0 | − *all remaining value* (no residue) |
+| Transfer TOR → MTL | −n / +n | unchanged |
+
+Because value only changes through these operations, and each posts exactly
+the value it moved, **GL 1300 Inventory always equals SUM(products.inventory_value)**
+— the inventory report shows this reconciliation live.
+
+Reorder planning uses **projected** stock = on hand − committed (confirmed,
+unshipped orders) + on order (sent, unreceived POs). Selected alerts become
+draft POs, one per preferred supplier.
 
 ## Design decisions (and why)
 
@@ -107,14 +142,44 @@ receipts; deletes, stock adjustments, supplier payments, manual journal
 entries and settings are admin-only. The UI hides those controls, but the API
 is what enforces it.
 
-**The seed replays business activity through the services** instead of
-inserting ledger rows, so the demo books are produced by the real posting code.
+**The seed replays business activity through the services — in date order** —
+instead of inserting ledger rows, so the demo books and average costs are
+produced by the real business logic. Date order matters: a shipment's cost
+depends on the receipts that came before it.
+
+**Sent quote versions are immutable.** A trigger rejects changes to a version
+once it was sent; revising creates the next version. The quote PDF can render
+any version, so "what did we actually offer on May 7?" always has an answer.
+
+**Derived "expired", judged by the action's date.** Expiry isn't stored (like
+`overdue`), and lifecycle checks compare against the date of the action, so a
+backdated acceptance is judged by the validity that applied at the time.
+
+**One quote → one order, enforced twice.** Conversion locks the quote row, and
+`quotes.sales_order_id` is UNIQUE, so a double-click race yields one order and
+one `409`.
+
+**Company-wide average cost, not per warehouse.** Moving stock between
+warehouses then never changes its value or posts a journal entry. Per-warehouse
+value on reports is an allocation (units × average).
+
+**Stock is never edited directly.** Products no longer have an editable
+quantity: stock changes only through receipts, shipments, transfers and
+admin adjustments (with a required reason), each leaving a movement record
+with the value it moved. The product's movement history shows running
+quantity and value balances (SQL window functions).
+
+**Existing databases are upgraded in place.** Migration 005 moves stock into
+the default warehouse and rebuilds each product's value from its movement
+history — which reproduces exactly what the ledger was posted with. Anything
+that can't be attributed (e.g. value stranded on sold-out products) is posted
+as one clearly-labelled revaluation entry, so GL and subledger agree from then on.
 
 ## Known limitations
 
-- COGS uses the product's current cost, not weighted-average cost, so the
-  Inventory account can drift from `qty × cost` if a PO's unit cost differs
-  from the product cost (weighted-average costing is Phase 5).
-- One warehouse; no partial shipments or partial receipts.
-- Tax is a single rate from Settings (HST).
+- Average cost is company-wide; landed costs (freight, duty) are not added to
+  inventory value.
+- No partial shipments or partial receipts; no stock reservations (committed
+  stock is only used for reorder planning).
+- Tax is a single rate from Settings (HST); tax on a quote is an estimate.
 - Lists return all rows (fine for demo volumes; would need pagination at scale).

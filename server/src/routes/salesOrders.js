@@ -13,6 +13,7 @@ const router = Router();
 
 const createSchema = z.object({
   customerId: z.coerce.number().int().positive({ message: 'Select a customer.' }),
+  warehouseId: z.coerce.number().int().positive().optional(), // ship-from; defaults to the default warehouse
   notes: text(2000).default(''),
   items: z.array(z.object({
     productId: z.coerce.number().int().positive(),

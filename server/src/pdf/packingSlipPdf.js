@@ -9,8 +9,11 @@ import {
 // only what was ordered and what is in the shipment.
 export async function streamPackingSlipPdf(res, id) {
   const so = await db.one(
-    `SELECT so.*, c.name AS customer_name, c.address, c.phone, c.email
-       FROM sales_orders so JOIN customers c ON c.id = so.customer_id
+    `SELECT so.*, c.name AS customer_name, c.address, c.phone, c.email,
+            w.code AS warehouse_code, w.name AS warehouse_name, w.address AS warehouse_address
+       FROM sales_orders so
+       JOIN customers c ON c.id = so.customer_id
+       JOIN warehouses w ON w.id = so.warehouse_id
       WHERE so.id = $1`,
     [id],
   );
@@ -43,7 +46,7 @@ export async function streamPackingSlipPdf(res, id) {
   });
   drawParties(doc, [
     { label: 'Ship to', lines: [so.customerName, so.address, so.phone] },
-    { label: 'Ship from', lines: [company.companyName, company.companyAddress, company.companyPhone] },
+    { label: `Ship from (${so.warehouseCode})`, lines: [company.companyName, so.warehouseName, so.warehouseAddress || company.companyAddress, company.companyPhone] },
   ]);
 
   drawTable(

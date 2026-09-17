@@ -9,8 +9,9 @@ export default defineConfig({
     // forwards /api to Express. The app and API therefore share one origin, so
     // the httpOnly auth cookie is first-party and no CORS setup is needed.
     // In production a Vercel rewrite plays the same role.
+    // API_PROXY_TARGET lets you point the dev client at an API on another port.
     proxy: {
-      '/api': 'http://localhost:4000',
+      '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:4000',
     },
   },
 })

@@ -19,10 +19,11 @@ The API server, database schema and accounting design are documented in [`server
 
 | Module | Features |
 |---|---|
-| **Dashboard** | Ledger-driven KPIs, revenue vs expenses trend, order status, top customers, low stock alerts, recent orders |
-| **Inventory** | Product CRUD, SKU uniqueness, margin calculator, filters; admin stock adjustments post to the ledger |
-| **Sales Orders** | Draft → Confirmed → Shipped → Invoiced; shipping checks and reduces stock and posts COGS; invoicing posts AR, revenue and HST; packing slip + invoice PDFs |
-| **Purchasing** | Draft → Sent → Received; receiving adds stock and posts inventory/payables; purchase order PDF |
+| **Dashboard** | Ledger-driven KPIs, quote pipeline, revenue vs expenses trend, order status, top customers, reorder alerts, recent orders |
+| **Inventory** | Products with per-warehouse stock and weighted-average cost; movement history with running balances; warehouse transfers; admin adjustments that post to the ledger; reorder alerts on projected stock → draft POs; warehouse management |
+| **Quotes** | Versioned quotes (sent versions are locked; revisions show what changed), send / accept / decline / revise, expiry, convert to a confirmed sales order, quote PDF for any version |
+| **Sales Orders** | Draft → Confirmed → Shipped → Invoiced from a chosen warehouse; shipping checks warehouse stock and posts COGS at average cost; invoicing posts AR, revenue and HST; packing slip + invoice PDFs |
+| **Purchasing** | Draft → Sent → Received into a chosen warehouse; receiving adds stock at actual cost and posts inventory/payables; purchase order PDF |
 | **Customers / Suppliers** | CRUD, order history, lifetime value, outstanding balance, spend |
 | **Finance** | Invoices with partial payments, supplier payables, journal entries with debit/credit lines, expenses and reversals (admin) |
 | **Reports** | Profit & Loss, Trial Balance, AR Aging (reconciled to the GL), inventory valuation (reconciled to the GL), charts |
@@ -101,14 +102,12 @@ cd client && npm run build   # output: dist/
 
 ## Demo Data
 
-`npm run seed` (or **Settings → Reset Demo Data**) replays about eight months of activity, dated relative to today: purchases and receipts, 22 sales orders at every stage, paid, partial and overdue invoices, supplier payments, and monthly rent, payroll and utilities.
+`npm run seed` (or **Settings → Reset Demo Data**) replays about eight months of activity in date order, relative to today: two warehouses (Toronto, Montreal) and transfers between them, purchases at varying costs, quotes in every state (including a revised one), 22 sales orders at every stage (three converted from quotes), paid, partial and overdue invoices, supplier payments, and monthly rent, payroll and utilities.
 
 ---
 
 ## Roadmap
 
-- Quotes and quote-to-cash flow
-- Weighted-average costing, multiple warehouses, reorder alerts, stock movement history
 - Deployment (Railway API + Vercel client)
 - Automated tests for accounting logic and endpoints
 

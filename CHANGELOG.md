@@ -5,6 +5,77 @@ body below it is the commit message body.
 
 ---
 
+## feat: quote-to-cash and multi-warehouse inventory with weighted-average costing
+
+Adds versioned quotes that convert into sales orders, and deepens inventory
+with warehouses, weighted-average cost, reorder planning and stock movement
+history. (Phases 4–5, delivered together.)
+
+**Quotes (migration 004)**
+- `quotes` / `quote_versions` / `quote_items`. A trigger freezes a version
+  once it is sent; revising creates the next version (copied from the last),
+  so the negotiation history is preserved. Deferred FK keeps
+  `current_version` pointing at a real version.
+- Lifecycle endpoints: create, edit draft, send, accept, decline, revise,
+  convert, delete (never-sent drafts, admin). "Expired" is derived (sent and
+  past valid-until) and checked against the action's date.
+- Convert creates a confirmed sales order from the accepted version in one
+  transaction; row lock + UNIQUE `sales_order_id` prevent double conversion.
+- Quote PDF for any version (ACCEPTED / DECLINED / EXPIRED / SUPERSEDED
+  stamps, estimated tax, acceptance signature block).
+- Quotes page: pipeline KPIs and win rate, version picker, per-revision diff
+  (added / removed / qty and price changes, subtotal delta), action dialogs.
+
+**Inventory depth (migration 005)**
+- `warehouses` (one default, which can't be deactivated) and `stock_levels`
+  per product per warehouse; sales orders ship from and POs receive into a
+  warehouse; PO and packing-slip PDFs show the warehouse.
+- Weighted-average costing: products carry `inventory_value`; receipts add
+  actual cost, issues remove average cost rounded to the cent, and the last
+  unit removes all remaining value. GL 1300 now always equals
+  SUM(inventory_value) — this fixes the Phase 2 limitation where COGS used
+  the product's current cost.
+- All stock changes go through one service: receipts, shipments, transfers
+  (no ledger impact) and admin adjustments with a required reason (posted to
+  5100). Product quantity is no longer directly editable. Products lock in id
+  order to avoid deadlocks.
+- Movement history per product with running quantity and value (window
+  functions); global movement log filterable by warehouse.
+- Reorder alerts on projected stock (on hand − committed + on order) with
+  suggested quantities; selected alerts become draft POs, one per supplier.
+- Existing databases upgrade in place: stock moves to the default warehouse
+  and product values are rebuilt from movement history; any unattributable
+  difference is posted as a single labelled revaluation entry.
+
+**Also**
+- Seed replays events in date order (required for correct average costs) and
+  adds a second warehouse, transfers, quotes in every state, and orders
+  converted from quotes.
+- Fixed: per-connection `SET TIME ZONE` now runs in pg-pool's awaited
+  `onConnect` hook; the previous fire-and-forget listener could race the
+  first query on a new connection (pg deprecation warning).
+- Vite proxy target configurable via `API_PROXY_TARGET`; ESLint uses Node
+  globals for `*.config.js`.
+
+**Verified**
+- Migration upgrade tested on a Phase 1–3 database with a deliberate cost
+  drift (exactly attributed) and on a stranded-value case (revaluation
+  entry posted); ledger and subledger equal afterwards.
+- 55 automated API checks (throwaway DB): quote lifecycle rules, frozen
+  versions at the DB level, expiry, double-convert race, warehouse-specific
+  shortages, transfers without ledger impact, roles, exact average-cost math
+  down to zero stock, reorder → POs, two orders racing for the last units,
+  and trial balance / AR / inventory reconciliation.
+- Quote, PO and packing-slip PDFs inspected. Browser: accept → convert →
+  shortage → transfer → ship → reorder flows, staff restrictions, no console
+  errors. Client lint 0 problems; build passes.
+
+**Known limitations**
+- Average cost is company-wide; no landed costs, partial shipments/receipts
+  or stock reservations.
+
+---
+
 ## feat: Express + Postgres backend, double-entry ledger, and PDF documents
 
 Replaces the browser-only localStorage data layer with a real API and

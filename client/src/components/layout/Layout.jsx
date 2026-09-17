@@ -3,12 +3,13 @@ import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import {
   LayoutDashboard, Package, ShoppingCart, Truck,
-  Users, Building2, Receipt, BarChart3, LogOut, Settings,
+  Users, Building2, Receipt, BarChart3, LogOut, Settings, FileSignature,
 } from 'lucide-react';
 
 const NAV = [
   { to:'/',            label:'Dashboard',    icon:LayoutDashboard },
   { to:'/inventory',   label:'Inventory',    icon:Package },
+  { to:'/quotes',      label:'Quotes',       icon:FileSignature },
   { to:'/sales',       label:'Sales Orders', icon:ShoppingCart },
   { to:'/purchasing',  label:'Purchasing',   icon:Truck },
   { to:'/customers',   label:'Customers',    icon:Users },

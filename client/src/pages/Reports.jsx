@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApi } from '../hooks/useApi';
-import { fmtCurrency, fmtNumber, fmtDate, todayISO } from '../utils/format';
+import { fmtCurrency, fmtCost, fmtNumber, fmtDate, todayISO } from '../utils/format';
 import {
   PageHeader, Card, CardHeader, StatCard, Input, PageLoader, LoadError,
 } from '../components/ui/index.jsx';
@@ -127,7 +127,7 @@ function Overview() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
         <Card>
-          <CardHeader title="Inventory Value by Category" subtitle="At cost price" />
+          <CardHeader title="Inventory Value by Category" subtitle="At weighted-average cost" />
           <div className="p-5">
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={inv.data.byCategory}>
@@ -138,6 +138,15 @@ function Overview() {
                 <Bar dataKey="value" name="Value" fill="#f59e0b" radius={[3,3,0,0]}/>
               </BarChart>
             </ResponsiveContainer>
+          </div>
+          <div className="px-5 pb-4 flex flex-wrap gap-2">
+            {inv.data.byWarehouse.map(w => (
+              <div key={w.id} className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-zinc-500">{w.code} · {fmtNumber(w.units)} units</p>
+                <p className="text-sm font-semibold text-zinc-200">{fmtCurrency(w.value)}</p>
+              </div>
+            ))}
+            <p className="text-[11px] text-zinc-600 self-center">Warehouse values allocate company-wide average cost by units held.</p>
           </div>
         </Card>
 
@@ -169,21 +178,21 @@ function Overview() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-zinc-800">
-                {['Product','SKU','Category','On Hand','Unit Cost','Unit Price','Margin','Cost Value','Retail Value'].map(h=>(
+                {['Product','SKU','Category','On Hand','Avg Cost','Unit Price','Margin','Cost Value','Retail Value'].map(h=>(
                   <th key={h} className={`${TH} text-left`}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {inv.data.products.map(p=>{
-                const margin = p.price>0?(((p.price-p.cost)/p.price)*100).toFixed(1):0;
+                const margin = p.price>0?(((p.price-p.avgCost)/p.price)*100).toFixed(1):0;
                 return (
                   <tr key={p.id} className="border-b border-zinc-900 last:border-0 hover:bg-zinc-900/40">
                     <td className="px-4 py-2.5 text-sm font-medium text-zinc-300">{p.name}</td>
                     <td className="px-4 py-2.5 text-xs font-mono text-zinc-600">{p.sku}</td>
                     <td className="px-4 py-2.5 text-sm text-zinc-500">{p.category}</td>
                     <td className={`px-4 py-2.5 text-sm font-bold ${p.stock<=p.minStock?'text-red-400':'text-zinc-300'}`}>{fmtNumber(p.stock)}</td>
-                    <td className="px-4 py-2.5 text-sm text-zinc-500">{fmtCurrency(p.cost)}</td>
+                    <td className="px-4 py-2.5 text-xs font-mono text-zinc-500">{fmtCost(p.avgCost)}</td>
                     <td className="px-4 py-2.5 text-sm text-emerald-400">{fmtCurrency(p.price)}</td>
                     <td className={`px-4 py-2.5 text-sm font-medium ${margin>=30?'text-emerald-400':margin>=15?'text-amber-400':'text-red-400'}`}>{margin}%</td>
                     <td className="px-4 py-2.5 text-sm font-semibold text-zinc-300">{fmtCurrency(p.costValue)}</td>

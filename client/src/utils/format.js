@@ -48,7 +48,31 @@ export const STATUS_COLORS = {
   // TX
   income:    { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
   expense:   { bg: 'bg-red-950',    text: 'text-red-400',    dot: 'bg-red-500'    },
+  // Quotes ('draft' and 'sent' shared above)
+  accepted:  { bg: 'bg-emerald-950',text: 'text-emerald-400',dot: 'bg-emerald-500'},
+  declined:  { bg: 'bg-red-950',    text: 'text-red-400',    dot: 'bg-red-500'    },
+  expired:   { bg: 'bg-orange-950', text: 'text-orange-400', dot: 'bg-orange-500' },
+  converted: { bg: 'bg-indigo-950', text: 'text-indigo-400', dot: 'bg-indigo-500' },
 };
+
+export const fmtCost = (n) =>
+  new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n ?? 0);
+
+export const MOVEMENT_LABELS = {
+  opening: 'Opening stock',
+  adjustment: 'Adjustment',
+  purchase_receipt: 'PO receipt',
+  sales_shipment: 'Shipment',
+  transfer_in: 'Transfer in',
+  transfer_out: 'Transfer out',
+};
+
+/** Human reference for a stock movement, e.g. "PO-2001", "SO-1004", "TR-5001". */
+export const movementRef = (m) =>
+  m.refType === 'purchase_order' ? `PO-${m.refId}`
+    : m.refType === 'sales_order' ? `SO-${m.refId}`
+    : m.refType === 'stock_transfer' ? `TR-${m.refId}`
+    : '—';
 
 export const SO_FLOW   = { draft:'confirmed', confirmed:'shipped', shipped:'invoiced' };
 export const SO_ACTION = { draft:'Confirm Order', confirmed:'Mark Shipped', shipped:'Generate Invoice' };
