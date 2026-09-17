@@ -12,6 +12,7 @@ import Suppliers from './pages/Suppliers';
 import Finance   from './pages/Finance';
 import Reports   from './pages/Reports';
 import Settings  from './pages/Settings';
+import { Spinner } from './components/ui/index.jsx';
 
 function Guard({ children }) {
   const { session } = useAuth();
@@ -20,7 +21,12 @@ function Guard({ children }) {
 }
 
 function AppRoutes() {
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
+  // Wait for /auth/me before routing, otherwise a signed-in user would be
+  // bounced to /login for a split second on every page refresh.
+  if (loading) {
+    return <div className="min-h-screen bg-zinc-950 flex items-center justify-center"><Spinner size={24} /></div>;
+  }
   return (
     <Routes>
       <Route path="/login" element={session ? <Navigate to="/" replace /> : <Login />} />

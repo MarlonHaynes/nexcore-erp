@@ -103,7 +103,7 @@ export function LineItems({ items, products, onChange, type = 'sale' }) {
         <div className="mt-3 pt-3 border-t border-zinc-800 flex justify-end">
           <div className="text-right">
             <p className="text-xs text-zinc-500 uppercase tracking-wider mb-0.5">
-              {type === 'sale' ? 'Order Total' : 'PO Total'}
+              {type === 'sale' ? 'Subtotal (before tax)' : 'PO Total'}
             </p>
             <p className="text-lg font-bold text-zinc-100">{fmtCurrency(total)}</p>
           </div>

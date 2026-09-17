@@ -1,10 +1,12 @@
 import { useState, useMemo } from 'react';
-import { suppliersService, purchaseOrdersService } from '../services/db';
+import { api, errorMessage, fieldErrors } from '../lib/api';
+import { useApi } from '../hooks/useApi';
+import { useAuth } from '../context/AuthContext';
 import { fmtCurrency, fmtDate } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import {
   PageHeader, Card, Badge, Button, Input, Select, Textarea,
-  SearchBar, Modal, Confirm, EmptyState, StatCard, Tabs
+  SearchBar, Modal, Confirm, EmptyState, StatCard, Tabs, PageLoader, LoadError,
 } from '../components/ui/index.jsx';
 import { Plus, Building2, Eye, Edit2, Trash2 } from 'lucide-react';
 
@@ -20,7 +22,9 @@ function validate(form) {
 
 export default function Suppliers() {
   const toast = useToast();
-  const [suppliers, setSuppliers] = useState(() => suppliersService.all());
+  const { isAdmin } = useAuth();
+  const { data, loading, error, reload } = useApi('/suppliers');
+  const { data: receivedPos } = useApi('/purchase-orders?status=received');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
@@ -31,11 +35,14 @@ export default function Suppliers() {
   const [detail, setDetail] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  function refresh() { setSuppliers(suppliersService.all()); }
+  const suppliers = useMemo(() => data ?? [], [data]);
 
-  const filtered = useMemo(() =>
-    suppliersService.all({ search, status: statusFilter||undefined }),
-  [suppliers, search, statusFilter]);
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return suppliers.filter(s =>
+      (!statusFilter || s.status === statusFilter) &&
+      (!q || s.name.toLowerCase().includes(q) || s.contact.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)));
+  }, [suppliers, search, statusFilter]);
 
   const counts = useMemo(() => ({
     all: suppliers.length,
@@ -43,41 +50,55 @@ export default function Suppliers() {
     inactive: suppliers.filter(s=>s.status==='inactive').length,
   }), [suppliers]);
 
-  const totalSpend = useMemo(() => {
-    const pos = purchaseOrdersService.all({ status:'received' });
-    return pos.reduce((s,o)=>s+o.total,0);
-  },[suppliers]);
+  const totalSpend = useMemo(() => (receivedPos ?? []).reduce((s,o)=>s+o.total,0), [receivedPos]);
+
+  if (error && !data) return <LoadError error={error} onRetry={reload} />;
+  if (loading) return <PageLoader />;
 
   function openNew() { setEditing(null); setForm(EMPTY); setErrors({}); setModal(true); }
   function openEdit(s) {
     setEditing(s.id);
     setForm({ name:s.name, contact:s.contact, email:s.email, phone:s.phone||'',
       address:s.address||'', paymentTerms:s.paymentTerms||'Net-30',
-      leadTime:String(s.leadTime||7), status:s.status, notes:s.notes||'' });
+      leadTime:String(s.leadTime ?? 7), status:s.status, notes:s.notes||'' });
     setErrors({}); setModal(true);
   }
-  function openDetail(s) {
-    const pos = purchaseOrdersService.all({ supplierId:s.id });
-    const spend = pos.filter(o=>o.status==='received').reduce((sum,o)=>sum+o.total,0);
-    setDetail({ ...s, pos, totalSpend:spend });
+  async function openDetail(s) {
+    try {
+      const res = await api.get(`/suppliers/${s.id}`);
+      setDetail(res.data);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
   }
 
   async function handleSave() {
     const e = validate(form);
     if (Object.keys(e).length) { setErrors(e); return; }
     setSaving(true);
-    await new Promise(r=>setTimeout(r,300));
-    const data = { ...form, leadTime:+form.leadTime };
-    if (editing) { suppliersService.update(editing, data); toast.success(`${form.name} updated.`); }
-    else { suppliersService.create(data); toast.success(`${form.name} added as a supplier.`); }
-    refresh(); setModal(false); setSaving(false);
+    try {
+      if (editing) { await api.put(`/suppliers/${editing}`, form); toast.success(`${form.name} updated.`); }
+      else { await api.post('/suppliers', form); toast.success(`${form.name} added as a supplier.`); }
+      reload(); setModal(false);
+    } catch (err) {
+      setErrors(fieldErrors(err));
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function handleDelete() {
-    suppliersService.delete(deleteTarget.id);
-    toast.success(`${deleteTarget.name} removed.`);
-    refresh(); setDeleteTarget(null);
-    if (detail?.id===deleteTarget.id) setDetail(null);
+  async function handleDelete() {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await api.delete(`/suppliers/${target.id}`);
+      toast.success(`${target.name} removed.`);
+      reload();
+      if (detail?.id===target.id) setDetail(null);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
   }
 
   const f = k => e => setForm(f=>({...f,[k]:e.target.value}));
@@ -122,29 +143,26 @@ export default function Suppliers() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(s=>{
-                  const poCount = purchaseOrdersService.all({ supplierId:s.id }).length;
-                  return (
-                    <tr key={s.id} className="border-b border-zinc-900 last:border-0 hover:bg-zinc-900/40 transition-colors">
-                      <td className="px-4 py-3 text-sm font-medium text-zinc-200">{s.name}</td>
-                      <td className="px-4 py-3 text-sm text-zinc-400">{s.contact}</td>
-                      <td className="px-4 py-3 text-sm text-zinc-500">{s.email}</td>
-                      <td className="px-4 py-3 text-sm text-zinc-500">{s.paymentTerms}</td>
-                      <td className="px-4 py-3 text-sm text-zinc-500">{s.leadTime} days</td>
-                      <td className="px-4 py-3"><Badge status={s.status}/></td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded font-medium text-zinc-400">{poCount}</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="sm" onClick={()=>openDetail(s)}><Eye size={13}/></Button>
-                          <Button variant="ghost" size="sm" onClick={()=>openEdit(s)}><Edit2 size={13}/></Button>
-                          <Button variant="danger" size="sm" onClick={()=>setDeleteTarget(s)}><Trash2 size={13}/></Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {filtered.map(s=>(
+                  <tr key={s.id} className="border-b border-zinc-900 last:border-0 hover:bg-zinc-900/40 transition-colors">
+                    <td className="px-4 py-3 text-sm font-medium text-zinc-200">{s.name}</td>
+                    <td className="px-4 py-3 text-sm text-zinc-400">{s.contact}</td>
+                    <td className="px-4 py-3 text-sm text-zinc-500">{s.email}</td>
+                    <td className="px-4 py-3 text-sm text-zinc-500">{s.paymentTerms}</td>
+                    <td className="px-4 py-3 text-sm text-zinc-500">{s.leadTime} days</td>
+                    <td className="px-4 py-3"><Badge status={s.status}/></td>
+                    <td className="px-4 py-3">
+                      <span className="text-xs bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded font-medium text-zinc-400">{s.poCount}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" onClick={()=>openDetail(s)}><Eye size={13}/></Button>
+                        <Button variant="ghost" size="sm" onClick={()=>openEdit(s)}><Edit2 size={13}/></Button>
+                        {isAdmin && <Button variant="danger" size="sm" onClick={()=>setDeleteTarget(s)}><Trash2 size={13}/></Button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -213,7 +231,7 @@ export default function Suppliers() {
           <Input label="Contact Person" required value={form.contact} onChange={f('contact')} error={errors.contact} />
           <Input label="Email" required type="email" value={form.email} onChange={f('email')} error={errors.email} />
           <Input label="Phone" value={form.phone} onChange={f('phone')} />
-          <Input label="Lead Time (days)" type="number" min="1" value={form.leadTime} onChange={f('leadTime')} />
+          <Input label="Lead Time (days)" type="number" min="0" value={form.leadTime} onChange={f('leadTime')} error={errors.leadTime} />
           <Select label="Payment Terms" value={form.paymentTerms} onChange={f('paymentTerms')}>
             {['Net-15','Net-30','Net-45','Net-60','COD','Prepaid'].map(t=><option key={t} value={t}>{t}</option>)}
           </Select>

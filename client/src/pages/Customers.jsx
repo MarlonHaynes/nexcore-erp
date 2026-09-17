@@ -1,10 +1,12 @@
 import { useState, useMemo } from 'react';
-import { customersService, salesOrdersService } from '../services/db';
+import { api, errorMessage, fieldErrors } from '../lib/api';
+import { useApi } from '../hooks/useApi';
+import { useAuth } from '../context/AuthContext';
 import { fmtCurrency, fmtDate } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import {
   PageHeader, Card, Badge, Button, Input, Select, Textarea,
-  SearchBar, Modal, Confirm, EmptyState, StatCard, Tabs
+  SearchBar, Modal, Confirm, EmptyState, StatCard, Tabs, PageLoader, LoadError,
 } from '../components/ui/index.jsx';
 import { Plus, Users, Eye, Edit2, Trash2, TrendingUp } from 'lucide-react';
 
@@ -20,9 +22,9 @@ function validate(form) {
 
 export default function Customers() {
   const toast = useToast();
-  // Lazy initializer: localStorage reads are synchronous, so load before the
-  // first render instead of rendering empty and re-rendering from an effect.
-  const [customers, setCustomers] = useState(() => customersService.all());
+  const { isAdmin } = useAuth();
+  const { data, loading, error, reload } = useApi('/customers');
+  const { data: invoices } = useApi('/invoices');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [modal, setModal] = useState(false);
@@ -33,11 +35,16 @@ export default function Customers() {
   const [detail, setDetail] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  function refresh() { setCustomers(customersService.all()); }
+  const customers = useMemo(() => data ?? [], [data]);
 
-  const filtered = useMemo(() =>
-    customersService.all({ search, status: statusFilter||undefined }),
-  [customers, search, statusFilter]);
+  // Datasets here are small (hundreds of rows), so filtering happens in the
+  // browser for instant results; very large lists would move this server-side.
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    return customers.filter(c =>
+      (!statusFilter || c.status === statusFilter) &&
+      (!q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q) || c.phone.includes(q)));
+  }, [customers, search, statusFilter]);
 
   const counts = useMemo(() => ({
     all: customers.length,
@@ -45,10 +52,10 @@ export default function Customers() {
     inactive: customers.filter(c=>c.status==='inactive').length,
   }), [customers]);
 
-  const totalRevenue = useMemo(() => {
-    const orders = salesOrdersService.all();
-    return orders.filter(o=>o.status==='invoiced').reduce((s,o)=>s+o.total,0);
-  }, [customers]);
+  const totalRevenue = useMemo(() => (invoices ?? []).reduce((s,i)=>s+i.subtotal,0), [invoices]);
+
+  if (error && !data) return <LoadError error={error} onRetry={reload} />;
+  if (loading) return <PageLoader />;
 
   function openNew() { setEditing(null); setForm(EMPTY); setErrors({}); setModal(true); }
   function openEdit(c) {
@@ -58,32 +65,47 @@ export default function Customers() {
     setErrors({});
     setModal(true);
   }
-  function openDetail(c) {
-    const orders = salesOrdersService.all({ customerId:c.id });
-    const stats = customersService.stats(c.id);
-    setDetail({ ...c, orders, stats });
+  async function openDetail(c) {
+    try {
+      const res = await api.get(`/customers/${c.id}`);
+      setDetail(res.data);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
   }
 
   async function handleSave() {
     const e = validate(form);
     if (Object.keys(e).length) { setErrors(e); return; }
     setSaving(true);
-    await new Promise(r=>setTimeout(r,300));
-    if (editing) {
-      customersService.update(editing, form);
-      toast.success(`${form.name} updated.`);
-    } else {
-      customersService.create(form);
-      toast.success(`${form.name} added as a customer.`);
+    try {
+      if (editing) {
+        await api.put(`/customers/${editing}`, form);
+        toast.success(`${form.name} updated.`);
+      } else {
+        await api.post('/customers', form);
+        toast.success(`${form.name} added as a customer.`);
+      }
+      reload(); setModal(false);
+    } catch (err) {
+      setErrors(fieldErrors(err));
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
-    refresh(); setModal(false); setSaving(false);
   }
 
-  function handleDelete() {
-    customersService.delete(deleteTarget.id);
-    toast.success(`${deleteTarget.name} removed.`);
-    refresh(); setDeleteTarget(null);
-    if (detail?.id===deleteTarget.id) setDetail(null);
+  async function handleDelete() {
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await api.delete(`/customers/${target.id}`);
+      toast.success(`${target.name} removed.`);
+      reload();
+      if (detail?.id===target.id) setDetail(null);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
   }
 
   const f = k => e => setForm(f=>({...f,[k]:e.target.value}));
@@ -104,7 +126,7 @@ export default function Customers() {
       <div className="grid grid-cols-3 gap-4 mb-6">
         <StatCard label="Total Customers" value={counts.all} icon={Users} iconColor="text-indigo-400" iconBg="bg-indigo-950/60" />
         <StatCard label="Active Accounts" value={counts.active} icon={Users} iconColor="text-emerald-400" iconBg="bg-emerald-950/60" />
-        <StatCard label="Total Revenue" value={fmtCurrency(totalRevenue)} sub="From invoiced orders" icon={TrendingUp} iconColor="text-amber-400" iconBg="bg-amber-950/60" />
+        <StatCard label="Total Revenue" value={fmtCurrency(totalRevenue)} sub="Invoiced, before tax" icon={TrendingUp} iconColor="text-amber-400" iconBg="bg-amber-950/60" />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -128,31 +150,28 @@ export default function Customers() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(c=>{
-                  const orderCount = salesOrdersService.all({ customerId:c.id }).length;
-                  return (
-                    <tr key={c.id} className="border-b border-zinc-900 last:border-0 hover:bg-zinc-900/40 transition-colors">
-                      <td className="px-4 py-3">
-                        <p className="text-sm font-medium text-zinc-200">{c.name}</p>
-                        <p className="text-xs text-zinc-600 mt-0.5">Since {fmtDate(c.createdAt)}</p>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-zinc-400">{c.email}</td>
-                      <td className="px-4 py-3 text-sm text-zinc-500 font-mono">{c.phone||'—'}</td>
-                      <td className="px-4 py-3 text-sm text-zinc-500">{c.industry||'—'}</td>
-                      <td className="px-4 py-3"><Badge status={c.status}/></td>
-                      <td className="px-4 py-3">
-                        <span className="text-xs bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded font-medium text-zinc-400">{orderCount}</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="sm" onClick={()=>openDetail(c)}><Eye size={13}/></Button>
-                          <Button variant="ghost" size="sm" onClick={()=>openEdit(c)}><Edit2 size={13}/></Button>
-                          <Button variant="danger" size="sm" onClick={()=>setDeleteTarget(c)}><Trash2 size={13}/></Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {filtered.map(c=>(
+                  <tr key={c.id} className="border-b border-zinc-900 last:border-0 hover:bg-zinc-900/40 transition-colors">
+                    <td className="px-4 py-3">
+                      <p className="text-sm font-medium text-zinc-200">{c.name}</p>
+                      <p className="text-xs text-zinc-600 mt-0.5">Since {fmtDate(c.createdAt)}</p>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-zinc-400">{c.email}</td>
+                    <td className="px-4 py-3 text-sm text-zinc-500 font-mono">{c.phone||'—'}</td>
+                    <td className="px-4 py-3 text-sm text-zinc-500">{c.industry||'—'}</td>
+                    <td className="px-4 py-3"><Badge status={c.status}/></td>
+                    <td className="px-4 py-3">
+                      <span className="text-xs bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded font-medium text-zinc-400">{c.orderCount}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="sm" onClick={()=>openDetail(c)}><Eye size={13}/></Button>
+                        <Button variant="ghost" size="sm" onClick={()=>openEdit(c)}><Edit2 size={13}/></Button>
+                        {isAdmin && <Button variant="danger" size="sm" onClick={()=>setDeleteTarget(c)}><Trash2 size={13}/></Button>}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -189,7 +208,7 @@ export default function Customers() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-zinc-800">
-                    {['Order #','Date','Total','Status'].map(h=>(
+                    {['Order #','Date','Subtotal','Status'].map(h=>(
                       <th key={h} className="px-3 py-2 text-left text-[10px] uppercase tracking-wider text-zinc-600 font-semibold">{h}</th>
                     ))}
                   </tr>
@@ -199,7 +218,7 @@ export default function Customers() {
                     <tr key={o.id} className="border-b border-zinc-800 last:border-0">
                       <td className="px-3 py-2.5 text-sm font-mono text-indigo-400">SO-{o.id}</td>
                       <td className="px-3 py-2.5 text-sm text-zinc-500">{fmtDate(o.date)}</td>
-                      <td className="px-3 py-2.5 text-sm font-semibold text-emerald-400">{fmtCurrency(o.total)}</td>
+                      <td className="px-3 py-2.5 text-sm font-semibold text-emerald-400">{fmtCurrency(o.subtotal)}</td>
                       <td className="px-3 py-2.5"><Badge status={o.status}/></td>
                     </tr>
                   ))}

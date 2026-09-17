@@ -1,21 +1,39 @@
-import { createContext, useContext, useState } from 'react';
-import { auth } from '../services/db';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { api } from '../lib/api';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState(() => auth.getSession());
+  // undefined = still checking with the server; null = signed out.
+  const [session, setSession] = useState(undefined);
 
-  function login(email, password) {
-    const result = auth.login(email, password);
-    if (result.session) setSession(result.session);
-    return result;
+  useEffect(() => {
+    // The session cookie is httpOnly, so JS can't inspect it — ask the server
+    // who we are instead. A 401 simply means "not signed in".
+    api.get('/auth/me')
+      .then((res) => setSession(res.data.user))
+      .catch(() => setSession(null));
+
+    const onExpired = () => setSession(null);
+    window.addEventListener('auth:expired', onExpired);
+    return () => window.removeEventListener('auth:expired', onExpired);
+  }, []);
+
+  async function login(email, password) {
+    const res = await api.post('/auth/login', { email, password });
+    setSession(res.data.user);
+    return res.data.user;
   }
 
-  function logout() { auth.logout(); setSession(null); }
+  async function logout() {
+    await api.post('/auth/logout').catch(() => {});
+    setSession(null);
+  }
+
+  const isAdmin = session?.role === 'admin';
 
   return (
-    <AuthContext.Provider value={{ session, login, logout }}>
+    <AuthContext.Provider value={{ session, loading: session === undefined, isAdmin, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

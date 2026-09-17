@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Button, Input } from '../components/ui/index.jsx';
+import { errorMessage } from '../lib/api';
 
 export default function Login() {
   const { login } = useAuth();
@@ -25,16 +26,16 @@ export default function Login() {
     e.preventDefault();
     if (!validate()) return;
     setLoading(true);
-    await new Promise(r => setTimeout(r, 500));
-    const result = login(form.email, form.password);
-    if (result.error) {
-      setErrors({ auth: result.error });
-      toast.error(result.error);
-    } else {
-      toast.success(`Welcome back, ${result.session.name.split(' ')[0]}!`);
+    try {
+      const user = await login(form.email, form.password);
+      toast.success(`Welcome back, ${user.name.split(' ')[0]}!`);
       navigate('/');
+    } catch (err) {
+      const message = errorMessage(err);
+      setErrors({ auth: message });
+      toast.error(message);
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   return (

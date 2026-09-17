@@ -22,8 +22,8 @@ export default function Layout({ children }) {
   const { session, logout } = useAuth();
   const toast = useToast();
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
+    await logout();
     toast.info('You have been signed out.');
   }
 

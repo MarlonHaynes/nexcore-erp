@@ -1,17 +1,17 @@
 # NexCore ERP
 
-> A full-featured Enterprise Resource Planning system built with React, Vite, and Tailwind CSS. Designed as a portfolio project demonstrating enterprise-grade UI/UX, business logic, and system design.
+> A full-stack Enterprise Resource Planning system: React + Vite + Tailwind front end, Node.js/Express REST API, PostgreSQL with a database-enforced double-entry general ledger, and server-generated PDF documents.
 
-**Live Demo:** [....................](#deployment)  
+**Live Demo:** coming soon (Phase 6)  
 **Demo Login:** `admin@nexcore.io` / `admin123`
 
 ---
 
 ## Overview
 
-NexCore ERP is a complete business management system for an industrial supply company. It handles the full order-to-cash and procure-to-pay cycles, with real-time inventory management, financial tracking, and business intelligence.
+NexCore ERP runs the order-to-cash and procure-to-pay cycles for an industrial supply company. Every sale, receipt and payment updates stock and posts a balanced journal entry, and the financial reports are generated from that ledger.
 
-All data is persisted to `localStorage` — no backend required. The architecture is designed to be migrated to a real API (Node/Express + PostgreSQL) as a natural next step.
+The API server, database schema and accounting design are documented in [`server/README.md`](../server/README.md).
 
 ---
 
@@ -19,15 +19,14 @@ All data is persisted to `localStorage` — no backend required. The architectur
 
 | Module | Features |
 |---|---|
-| **Dashboard** | KPI cards, revenue/expense area chart, order status pie, top customers bar chart, low stock alerts, recent orders |
-| **Inventory** | Full CRUD, SKU validation, margin calculator, category filter, low stock filter, supplier linking |
-| **Sales Orders** | Create orders with line items, status workflow (Draft → Confirmed → Shipped → Invoiced), auto-invoice generation |
-| **Purchasing** | PO creation, status workflow (Draft → Sent → Received), auto stock update on receive, GL expense entry |
-| **Customers** | Full CRUD, order history, lifetime value, outstanding balance, industry tracking |
-| **Suppliers** | Full CRUD, lead time, payment terms, PO history, total spend |
-| **Finance** | Invoice AR management, mark-paid workflow, overdue detection, General Ledger with full transaction history |
-| **Reports** | Monthly P&L trend, top customers, expense breakdown, inventory valuation by category, order status distribution |
-| **Settings** | Company info, currency, tax rate, payment terms, notification toggles, data reset |
+| **Dashboard** | Ledger-driven KPIs, revenue vs expenses trend, order status, top customers, low stock alerts, recent orders |
+| **Inventory** | Product CRUD, SKU uniqueness, margin calculator, filters; admin stock adjustments post to the ledger |
+| **Sales Orders** | Draft → Confirmed → Shipped → Invoiced; shipping checks and reduces stock and posts COGS; invoicing posts AR, revenue and HST; packing slip + invoice PDFs |
+| **Purchasing** | Draft → Sent → Received; receiving adds stock and posts inventory/payables; purchase order PDF |
+| **Customers / Suppliers** | CRUD, order history, lifetime value, outstanding balance, spend |
+| **Finance** | Invoices with partial payments, supplier payables, journal entries with debit/credit lines, expenses and reversals (admin) |
+| **Reports** | Profit & Loss, Trial Balance, AR Aging (reconciled to the GL), inventory valuation (reconciled to the GL), charts |
+| **Settings** | Company details used on PDFs, tax rate, payment terms, demo data reset (admin) |
 
 ---
 
@@ -35,160 +34,83 @@ All data is persisted to `localStorage` — no backend required. The architectur
 
 | Layer | Technology |
 |---|---|
-| Framework | React 19 + Vite 8 |
-| Styling | Tailwind CSS v3 |
-| Routing | React Router v7 |
-| Charts | Recharts |
-| Icons | Lucide React |
-| Data | localStorage (simulated relational DB) |
-| Deployment | Vercel |
+| Front end | React 19, Vite 8, Tailwind CSS 3, React Router 7, Recharts, Lucide |
+| HTTP client | Axios (same-origin `/api`, cookie session) |
+| API | Node.js 22, Express 5, zod validation |
+| Database | PostgreSQL (local or Supabase), plain SQL migrations |
+| Auth | bcrypt password hashes, JWT in an httpOnly cookie, admin/staff roles |
+| Documents | PDFKit |
 
 ---
 
-## Architecture
+## Client structure
 
 ```
 client/src/
-├── services/
-│   └── db.js              # Full data layer — all CRUD, business logic, seed data
-├── utils/
-│   └── format.js          # fmtCurrency, fmtDate, status color maps, workflow constants
+├── lib/api.js             # Axios instance, error helpers, PDF opener
+├── hooks/useApi.js        # Load data from the API with loading/error/reload
 ├── context/
-│   ├── AuthContext.jsx    # Session management (login/logout)
-│   └── ToastContext.jsx   # Global toast notification system
+│   ├── AuthContext.jsx    # Session from /api/auth/me, login/logout, isAdmin
+│   └── ToastContext.jsx   # Global toast notifications
+├── utils/format.js        # Currency/date formatting, status colours, workflows
 ├── components/
-│   ├── layout/
-│   │   └── Layout.jsx     # Sidebar navigation, protected route wrapper
-│   └── ui/
-│       ├── index.jsx      # Design system: Badge, Button, Input, Select, Modal, Confirm,
-│       │                  #   EmptyState, Spinner, StatCard, PageHeader, SearchBar,
-│       │                  #   FilterPill, Table, Card, CardHeader, Tabs
-│       └── LineItems.jsx  # Reusable line items editor (sales + purchasing)
-└── pages/
-    ├── Login.jsx
-    ├── Dashboard.jsx
-    ├── Inventory.jsx
-    ├── SalesOrders.jsx
-    ├── Purchasing.jsx
-    ├── Customers.jsx
-    ├── Suppliers.jsx
-    ├── Finance.jsx
-    ├── Reports.jsx
-    └── Settings.jsx
+│   ├── layout/Layout.jsx  # Sidebar navigation
+│   └── ui/                # Design system + line items editor
+└── pages/                 # One file per module
 ```
-
-### Data Model
-
-```
-Users ──< Sessions
-Customers ──< SalesOrders ──< OrderItems >── Products
-Suppliers ──< PurchaseOrders ──< POItems >── Products
-SalesOrders ──< Invoices ──< Transactions
-PurchaseOrders ──> Transactions
-```
-
-### Business Logic
-
-- **Sales Order → Invoice:** Advancing a SO to `invoiced` automatically creates an Invoice record and a GL income transaction
-- **PO → Inventory:** Marking a PO as `received` automatically increases stock for each line item and records a GL expense
-- **Overdue Detection:** `invoicesService.checkOverdue()` runs on Dashboard and Finance page load and auto-flags unpaid invoices past due date
-- **Low Stock Alerts:** Any product at or below `minStock` triggers dashboard alerts and inventory badges
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 20.19+ or 22.13+ (required by Vite 8 and ESLint 10)
-- npm
+- Node.js 22.12+ (the client alone needs 20.19+ or 22.13+)
+- PostgreSQL 14+ running locally, or a Supabase project
 
-### Local Development
+### Local development
 
 ```bash
-cd nexcore-erp/client
+# Terminal 1 — API (see server/README.md for .env setup)
+cd server
 npm install
-npm run dev
-# → http://localhost:5173
+cp .env.example .env      # set DATABASE_URL and JWT_SECRET
+npm run seed              # create tables + demo data
+npm run dev               # http://localhost:4000
+
+# Terminal 2 — client
+cd client
+npm install
+npm run dev               # http://localhost:5173 (proxies /api to :4000)
 ```
 
-### Production Build
+### Production build
 
 ```bash
-npm run build
-# Output: dist/
-```
-
----
-
-## Deployment
-
-### Vercel (Recommended — Free)
-
-1. Push the `nexcore-erp/` folder to a GitHub repo
-2. Go to [vercel.com](https://vercel.com) → **New Project** → Import your repo
-3. Set **Root Directory** to `client`
-4. Framework: **Vite** (auto-detected)
-5. Click **Deploy**
-
-No environment variables needed. `vercel.json` handles SPA routing automatically.
-
-### Manual / Other Hosts
-
-```bash
-npm run build
-# Deploy the contents of dist/ to any static host
-# (Netlify, GitHub Pages, Cloudflare Pages, S3 + CloudFront)
+cd client && npm run build   # output: dist/
 ```
 
 ---
 
 ## Demo Credentials
 
-| Role | Email | Password |
-|---|---|---|
-| Admin | admin@nexcore.io | admin123 |
-| Staff | jane@nexcore.io | staff123 |
-| Staff | carlos@nexcore.io | staff123 |
+| Role | Email | Password | Can |
+|---|---|---|---|
+| Admin | admin@nexcore.io | admin123 | Everything |
+| Staff | jane@nexcore.io | staff123 | Sell, buy, receive, record customer payments |
+| Staff | carlos@nexcore.io | staff123 | Same as above |
 
----
+## Demo Data
 
-## Seed Data
-
-The app auto-seeds on first load with:
-- 7 customers, 4 suppliers, 12 products across 5 categories
-- 10 sales orders (various statuses), 5 purchase orders
-- 5 invoices (mix of paid/unpaid/overdue)
-- 12 GL transactions (income + expenses)
-
-Reset anytime under **Settings → Data Management → Reset Demo Data**.
+`npm run seed` (or **Settings → Reset Demo Data**) replays about eight months of activity, dated relative to today: purchases and receipts, 22 sales orders at every stage, paid, partial and overdue invoices, supplier payments, and monthly rent, payroll and utilities.
 
 ---
 
 ## Roadmap
 
-### Backend Migration (Next Phase)
-- Replace `localStorage` with REST API (Node.js + Express)
-- PostgreSQL database (Neon or Supabase — free tier)
-- JWT authentication
-- Deploy API to Vercel Serverless Functions
-
-### Features
-- PDF invoice generation
-- CSV export for reports
-- Email notifications (SendGrid)
-- Multi-currency support
-- Role-based access control (admin vs staff views)
-- Audit log
-
----
-
-## Design Decisions
-
-**Why localStorage?** Allows zero-config demo deployment. The data layer (`db.js`) is fully abstracted — swapping to API calls requires only changing the service functions, not any component code.
-
-**Why no TypeScript?** Scope decision for portfolio speed. The service layer uses JSDoc-style patterns that make migration straightforward.
-
-**Why Recharts?** Lightweight, composable, and works well with Tailwind dark themes. No global chart config needed.
+- Quotes and quote-to-cash flow
+- Weighted-average costing, multiple warehouses, reorder alerts, stock movement history
+- Deployment (Railway API + Vercel client)
+- Automated tests for accounting logic and endpoints
 
 ---
 

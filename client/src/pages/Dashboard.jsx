@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { analyticsService } from '../services/db';
+import { useApi } from '../hooks/useApi';
 import { fmtCurrency, fmtDate } from '../utils/format';
-import { StatCard, Card, CardHeader, Badge, PageHeader } from '../components/ui/index.jsx';
+import { StatCard, Card, CardHeader, Badge, PageHeader, PageLoader, LoadError } from '../components/ui/index.jsx';
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend
@@ -26,12 +25,15 @@ const CustomTooltip = ({ active, payload, label }) => {
   );
 };
 
+const SO_STATUS_COLORS = { draft:'#71717a', confirmed:'#60a5fa', shipped:'#a78bfa', invoiced:'#34d399' };
+
 export default function Dashboard() {
-  // Computed once on mount; the dashboard never mutates data, so no setter.
-  const [data] = useState(() => analyticsService.dashboard());
+  // One request: every KPI and chart series is computed in SQL on the server.
+  const { data, loading, error, reload } = useApi('/reports/dashboard');
   const navigate = useNavigate();
 
-  const SO_STATUS_COLORS = { draft:'#71717a', confirmed:'#60a5fa', shipped:'#a78bfa', invoiced:'#34d399' };
+  if (error && !data) return <LoadError error={error} onRetry={reload} />;
+  if (loading) return <PageLoader />;
 
   return (
     <div>
@@ -45,7 +47,7 @@ export default function Dashboard() {
         <StatCard
           label="Total Revenue"
           value={fmtCurrency(data.totalRevenue)}
-          sub="All invoiced sales"
+          sub="Posted to the general ledger"
           icon={TrendingUp}
           iconColor="text-emerald-400"
           iconBg="bg-emerald-950/60"
@@ -53,7 +55,7 @@ export default function Dashboard() {
         <StatCard
           label="Net Profit"
           value={fmtCurrency(data.netProfit)}
-          sub={`Expenses: ${fmtCurrency(data.totalExpenses)}`}
+          sub={`Expenses incl. COGS: ${fmtCurrency(data.totalExpenses)}`}
           icon={data.netProfit >= 0 ? TrendingUp : TrendingDown}
           iconColor={data.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'}
           iconBg={data.netProfit >= 0 ? 'bg-emerald-950/60' : 'bg-red-950/60'}
@@ -68,7 +70,7 @@ export default function Dashboard() {
         />
         <StatCard
           label="Unpaid AR"
-          value={fmtCurrency(data.unpaidAR)}
+          value={fmtCurrency(data.unpaidAr)}
           sub={data.overdueCount > 0 ? `${data.overdueCount} overdue` : 'All current'}
           icon={data.overdueCount > 0 ? AlertTriangle : DollarSign}
           iconColor={data.overdueCount > 0 ? 'text-red-400' : 'text-amber-400'}
@@ -78,9 +80,8 @@ export default function Dashboard() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        {/* Revenue/Expense chart — 2 cols */}
         <Card className="lg:col-span-2">
-          <CardHeader title="Revenue vs Expenses" subtitle="Last 8 months" />
+          <CardHeader title="Revenue vs Expenses" subtitle="Last 8 months · from the general ledger" />
           <div className="p-5">
             <ResponsiveContainer width="100%" height={220}>
               <AreaChart data={data.monthlyData}>
@@ -106,7 +107,6 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        {/* Order status breakdown */}
         <Card>
           <CardHeader title="Order Status" subtitle="All time" />
           <div className="p-5">
@@ -127,9 +127,8 @@ export default function Dashboard() {
 
       {/* Bottom Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-        {/* Top customers */}
         <Card>
-          <CardHeader title="Top Customers" subtitle="By invoiced revenue" />
+          <CardHeader title="Top Customers" subtitle="By invoiced revenue (before tax)" />
           <div className="p-5">
             <ResponsiveContainer width="100%" height={200}>
               <BarChart data={data.topCustomers} layout="vertical">
@@ -143,7 +142,6 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        {/* Low Stock Alerts */}
         <Card>
           <CardHeader
             title="Low Stock Alerts"
@@ -163,7 +161,7 @@ export default function Dashboard() {
                 <span className="text-sm">All stock levels are healthy</span>
               </div>
             ) : (
-              analyticsService.inventory().lowStockItems.slice(0,5).map(p => (
+              data.lowStockItems.map(p => (
                 <div key={p.id} className="flex items-center justify-between px-5 py-3 hover:bg-zinc-900/40 transition-colors">
                   <div>
                     <p className="text-sm font-medium text-zinc-300">{p.name}</p>
@@ -195,7 +193,7 @@ export default function Dashboard() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-zinc-800">
-                {['Order #','Customer','Date','Total','Status'].map(h=>(
+                {['Order #','Customer','Date','Subtotal','Status'].map(h=>(
                   <th key={h} className="px-5 py-3 text-left text-[11px] font-semibold uppercase tracking-widest text-zinc-600">{h}</th>
                 ))}
               </tr>
@@ -206,7 +204,7 @@ export default function Dashboard() {
                   <td className="px-5 py-3 text-sm font-mono text-indigo-400">SO-{o.id}</td>
                   <td className="px-5 py-3 text-sm font-medium text-zinc-300">{o.customerName}</td>
                   <td className="px-5 py-3 text-sm text-zinc-500">{fmtDate(o.date)}</td>
-                  <td className="px-5 py-3 text-sm font-semibold text-emerald-400">{fmtCurrency(o.total)}</td>
+                  <td className="px-5 py-3 text-sm font-semibold text-emerald-400">{fmtCurrency(o.subtotal)}</td>
                   <td className="px-5 py-3"><Badge status={o.status} /></td>
                 </tr>
               ))}

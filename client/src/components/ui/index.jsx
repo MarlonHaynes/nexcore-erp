@@ -164,6 +164,29 @@ export function Spinner({ size=20 }) {
   return <Loader2 size={size} className="animate-spin text-indigo-400" />;
 }
 
+// ── Page loading / error states ──────────────────────────────────────────────
+export function PageLoader() {
+  return (
+    <div className="flex items-center justify-center py-32">
+      <Spinner size={24} />
+    </div>
+  );
+}
+
+export function LoadError({ error, onRetry }) {
+  const message = error?.response?.data?.error ?? error?.message ?? 'Something went wrong.';
+  return (
+    <div className="flex flex-col items-center justify-center py-24 text-center">
+      <div className="w-12 h-12 rounded-full bg-red-950 border border-red-800 flex items-center justify-center mb-3">
+        <AlertTriangle size={20} className="text-red-400" />
+      </div>
+      <p className="text-sm font-medium text-zinc-300">Couldn't load this page</p>
+      <p className="text-xs text-zinc-500 mt-1 max-w-sm">{message}</p>
+      {onRetry && <Button variant="secondary" size="sm" className="mt-4" onClick={onRetry}>Try again</Button>}
+    </div>
+  );
+}
+
 // ── Stat Card ─────────────────────────────────────────────────────────────────
 export function StatCard({ label, value, sub, icon: Icon, iconColor='text-indigo-400', iconBg='bg-indigo-950/60', trend, trendUp }) {
   return (
