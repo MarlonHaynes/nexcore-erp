@@ -1,18 +1,15 @@
 import axios from 'axios';
 
-// Where the API lives. By default it is /api on the same origin: Vite proxies
-// that in dev and a Vercel rewrite proxies it in production, so the httpOnly
-// session cookie stays first-party and no token handling happens in JavaScript.
+// One configured HTTP client for the whole app. Requests go to /api on the
+// same origin (Vite proxies it in dev), and the browser attaches the httpOnly
+// session cookie automatically — no token handling in JavaScript at all.
 //
-// VITE_API_URL overrides the base for deployments that talk to the API
-// directly (e.g. a preview build pointed at https://nexcore-erp.onrender.com).
-// Vite inlines it at build time, so it must be set on the build environment —
-// changing it means redeploying, not just restarting. Going cross-origin this
-// way also needs CORS with credentials on the server and SameSite=None cookies;
-// prefer the rewrite unless you have set both up.
-export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/+$/, '');
-
-export const api = axios.create({ baseURL: API_BASE_URL, withCredentials: true });
+// The base URL is deliberately relative and must stay that way. In production
+// a Vercel rewrite forwards /api/* to the Render server, so the browser only
+// ever sees the Vercel origin. Do NOT read VITE_API_URL (or any other absolute
+// URL) here: baking in https://nexcore-erp.onrender.com makes every request
+// cross-origin, which fails CORS and drops the SameSite=Lax session cookie.
+export const api = axios.create({ baseURL: '/api' });
 
 // Pull the server's { error } message out of failures so pages can show it
 // directly: `toast.error(errorMessage(err))`.
@@ -42,5 +39,5 @@ api.interceptors.response.use(
 
 /** Opens a server-generated PDF in a new tab. The session cookie authorizes it. */
 export function openPdf(path) {
-  window.open(`${API_BASE_URL}${path}`, '_blank', 'noopener');
+  window.open(`/api${path}`, '_blank', 'noopener');
 }
